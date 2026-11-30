@@ -1,0 +1,44 @@
+[
+ {
+  "tienda_id": "seda_pecado",
+  "producto_id": "SYP-001",
+  "nombre": "Splash frutos rojos 125 ml",
+  "unidad": "125 ml",
+  "categoria": "cuidado corporal",
+  "precio_cop": 16660,
+  "perfil_ideal": "ambos",
+  "descripcion": "Splash corporal con aroma a frutos rojos, en presentación de 125 ml.",
+  "beneficios": [
+   "Aroma a frutos rojos",
+   "Presentación de 125 ml"
+  ]
+ },
+ {
+  "tienda_id": "seda_pecado",
+  "producto_id": "SYP-002",
+  "nombre": "Lubricante mango electrizante 30 ml",
+  "unidad": "30 ml",
+  "categoria": "lubricantes",
+  "precio_cop": 18478,
+  "perfil_ideal": "ambos",
+  "descripcion": "Lubricante con aroma a mango y efecto electrizante, en presentación de 30 ml.",
+  "beneficios": [
+   "Aroma a mango",
+   "Presentación de 30 ml, fácil de llevar"
+  ]
+ },
+ {
+  "tienda_id": "seda_pecado",
+  "producto_id": "SYP-003",
+  "nombre": "Aceite corporal para masajes y aromaterapia 25 ml",
+  "unidad": "25 ml",
+  "categoria": "masajes y aromaterapia",
+  "precio_cop": 28332,
+  "perfil_ideal": "ambos",
+  "descripcion": "Aceite corporal para masajes y aromaterapia, en presentación de 25 ml.",
+  "beneficios": [
+   "Sirve para masajes y para aromaterapia",
+   "Presentación de 25 ml"
+  ]
+ }
+]

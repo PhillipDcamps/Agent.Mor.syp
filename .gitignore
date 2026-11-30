@@ -1,0 +1,92 @@
+# =====================================================================
+#  .gitignore · Mor (Seda & Pecado)
+#  Regla de oro: nada de claves, datos de clientes ni datos del negocio
+#  entra al repositorio. Revisa siempre con `git status` antes de subir.
+# =====================================================================
+
+# --- 1. Secretos y claves de API (lo más importante) ------------------
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+credentials*.json
+*credenciales*
+secrets/
+secretos/
+# Configuración local de herramientas de IA (puede guardar permisos y claves)
+.claude/settings.local.json
+
+# --- 2. Datos del negocio y de clientes --------------------------------
+# Catálogo, reglas publicadas, punto de despacho, distribuidores (comisiones,
+# teléfonos), historial: todo vive en datos/ y nunca se sube.
+datos/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+# Hojas de cálculo y exportaciones (simuladores de tarifas, listas de precios,
+# catálogos para importar, reportes). Si algún día hace falta subir una,
+# agrégala con una excepción explícita, por ejemplo: !plantillas/catalogo.xlsx
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+~$*
+
+# --- 3. Reportes del banco de conversaciones ---------------------------
+# Traen conversaciones simuladas, cifras y consumo de tokens.
+resultados/*
+!resultados/.gitkeep
+
+# --- 4. Entregas, parches y descargas ----------------------------------
+*.zip
+*.diff
+*.patch
+*.rar
+*.7z
+
+# --- 5. Entorno virtual de Python ---------------------------------------
+.venv/
+venv/
+env/
+pyvenv.cfg
+
+# --- 6. Archivos que genera Python y las pruebas ------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# --- 7. Cachés de DSPy y experimentos -----------------------------------
+.dspy_cache/
+mlruns/
+
+# --- 8. Despliegue (Railway, n8n, Docker) -------------------------------
+.railway/
+# Exportaciones de n8n con credenciales (los flujos sin credenciales sí se pueden subir)
+n8n/credentials/
+*.credentials.json
+docker-compose.override.yml
+
+# --- 9. Editores y sistema operativo ------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+.history/
+Thumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+.DS_Store
+*.log

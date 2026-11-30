@@ -1,0 +1,18 @@
+[
+ {"tienda_id": "seda_pecado", "producto_id": "PRB-001", "nombre": "Aceite de masaje Sensia", "unidad": "250 ml",
+  "categoria": "masajes", "precio_cop": 60000, "perfil_ideal": "ambos", "marca": "Sensia", "grupo": "aceite de masaje 250 ml",
+  "descripcion": "PRUEBA: aceite de masaje de marca reconocida, ideal para sesiones largas.",
+  "beneficios": ["Aceite de masaje de marca reconocida", "Presentación de 250 ml que rinde para varias semanas"]},
+ {"tienda_id": "seda_pecado", "producto_id": "PRB-004", "nombre": "Aceite de masaje Brisa", "marca": "Brisa",
+  "grupo": "aceite de masaje 250 ml", "unidad": "250 ml", "categoria": "masajes", "precio_cop": 27990, "perfil_ideal": "ambos",
+  "descripcion": "PRUEBA: aceite de masaje de marca económica para el uso diario.",
+  "beneficios": ["Misma presentación de 250 ml a menor precio", "Buena opción para ahorrar"]},
+ {"tienda_id": "seda_pecado", "producto_id": "PRB-002", "nombre": "Gel de ducha líquido", "unidad": "500 ml",
+  "categoria": "cuidado corporal", "precio_cop": 40000, "perfil_ideal": "ambos",
+  "descripcion": "PRUEBA: gel de ducha líquido concentrado para toda la familia.",
+  "beneficios": ["Rinde para muchos baños", "Presentación de 500 ml"]},
+ {"tienda_id": "seda_pecado", "producto_id": "PRB-003", "nombre": "Caja de regalo mensual", "unidad": "20 productos",
+  "categoria": "regalos", "precio_cop": 250000, "perfil_ideal": "ambos",
+  "descripcion": "PRUEBA: caja con los productos básicos de la tienda para regalar.",
+  "beneficios": ["Regalo completo en un solo pedido", "Un solo domicilio para todo"]}
+]

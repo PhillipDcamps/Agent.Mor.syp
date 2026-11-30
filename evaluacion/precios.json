@@ -1,0 +1,3 @@
+{
+  "_ayuda": "Opcional. Si LiteLLM no informa el costo de un modelo, escribe aquí sus precios en dólares por millón de tokens, con el nombre exacto del modelo. Ejemplo de formato: \"proveedor/modelo\": {\"entrada\": 0.0, \"salida\": 0.0}. Pon los valores de la página de precios del proveedor; no se incluyen aquí para no inventarlos."
+}

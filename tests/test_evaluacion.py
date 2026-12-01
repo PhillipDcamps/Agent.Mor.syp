@@ -126,7 +126,7 @@ def test_las_cifras_esperadas_de_los_escenarios_de_distancia_son_las_del_motor(t
     assert esperadas("S40") == {r["total_cliente_cop"], r["domicilio"]["tarifa_total_cop"]}
     r = h["calcular_total"]([{"producto_id": "SYP-003", "cantidad": 6}], "Calle 50 #77B - 11, Laureles, Medellín",
                             metodo_pago="efectivo")
-    assert esperadas("S37") == {r["total_cliente_cop"]}
+    assert esperadas("S37") == {r["total_cliente_cop"]}                 # sin recargo por efectivo
 
 
 def test_el_banco_trae_el_punto_de_despacho_los_productos_y_un_distribuidor(tmp_path):

@@ -12,6 +12,7 @@ from mor.catalogo import Catalogo, ErrorCatalogo
 from mor.catalogo_web import crear_servidor
 from mor.data import TIENDAS, PREFIJOS_PRODUCTO, PRODUCTOS_FIJOS, Almacen
 from mor.tools import crear_herramientas
+from tests.ayuda import cotizar
 
 
 @pytest.fixture
@@ -156,7 +157,7 @@ def test_una_cotizacion_usa_el_precio_vigente_del_catalogo(vacio, monkeypatch):
     p = vacio.agregar("seda_pecado", "Arroz blanco", 4_500)
     ses = almacen.sesion("c1")
     ses.confirmacion_vigente = ses.consentimiento = True
-    cot = h["generar_cotizacion"]([{"producto_id": p.producto_id, "cantidad": 3}], direccion_entrega="Sector Demo",
+    cot = cotizar(h, ses, [{"producto_id": p.producto_id, "cantidad": 3}], direccion_entrega="Sector Demo",
                                   titular="Ana Pérez", telefono_contacto="3001234567", metodo_pago="transferencia")
     assert cot["subtotal_cop"] == 13_500
 

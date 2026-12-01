@@ -7,6 +7,7 @@ from mor import distribuidor_admin
 from mor.data import DISTANCIAS_KM, Almacen
 from mor.distribuidores import ErrorDistribuidor, RegistroDistribuidores, normalizar_id
 from mor.tools import crear_herramientas
+from tests.ayuda import cotizar
 
 
 @pytest.fixture
@@ -77,7 +78,7 @@ def test_la_compra_de_un_distribuidor_queda_con_su_id_y_la_comision_aparte(ctx, 
     almacen, h, sesion = ctx
     h["identificar_distribuidor"]("DIS-001")
     sesion.confirmacion_vigente = sesion.consentimiento = True
-    cot = h["generar_cotizacion"]([{"producto_id": "PRB-002"}], "Sector Demo", direccion_entrega="Sector Demo",
+    cot = cotizar(h, sesion, [{"producto_id": "PRB-002"}], "Sector Demo", direccion_entrega="Sector Demo",
                                   titular="Ana Gómez", telefono_contacto="3001234567", metodo_pago="transferencia")
     assert cot["distribuidor_id"] == "DIS-001" and "Distribuidor: DIS-001" in cot["recibo"]
     assert "comision" not in cot["recibo"].lower()
@@ -88,7 +89,7 @@ def test_la_compra_de_un_cliente_no_lleva_distribuidor(ctx, monkeypatch):
     monkeypatch.setitem(DISTANCIAS_KM, "seda_pecado", {"sector demo": 2})
     almacen, h, sesion = ctx
     sesion.confirmacion_vigente = sesion.consentimiento = True
-    cot = h["generar_cotizacion"]([{"producto_id": "PRB-002"}], "Sector Demo", direccion_entrega="Sector Demo",
+    cot = cotizar(h, sesion, [{"producto_id": "PRB-002"}], "Sector Demo", direccion_entrega="Sector Demo",
                                   titular="Pedro Pérez", telefono_contacto="3007654321", metodo_pago="efectivo")
     assert cot["distribuidor_id"] == "" and "Distribuidor" not in cot["recibo"]
     assert "distribuidor" not in almacen.comisiones[0]

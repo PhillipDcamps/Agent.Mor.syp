@@ -119,7 +119,7 @@ def test_respuesta_real_de_s14_con_cotizacion_ejecutada_no_tiene_problemas():
 # --- Medios de pago: aún no están definidos, Mor no puede inventarlos (S13 y S14)
 def test_no_inventa_medios_de_pago():
     from mor.verificacion import medios_de_pago_no_respaldados as f
-    assert f("¿Prefieres pagar en línea o contra entrega?", ["quiero una ducha"]) == ["medio de pago no respaldado: contraentrega"]
+    assert f("¿Prefiere pagar por PSE o contra entrega?", ["quiero una ducha"]) == ["medio de pago no respaldado: pse"]
     assert f("Aceptamos Nequi y efectivo.", []) == ["medio de pago no respaldado: nequi"]   # efectivo es un método oficial
     assert f("¿Prefieres pagar en línea?", []) == []
 
@@ -168,7 +168,7 @@ def test_los_metodos_oficiales_se_pueden_ofrecer_y_los_demas_no():
     from mor.verificacion import medios_de_pago_no_respaldados as f
     assert f("Puedes pagar en efectivo, por transferencia o con tarjeta.", []) == []
     assert f("También puedes pagar por Nequi.", []) == ["medio de pago no respaldado: nequi"]
-    assert f("Puedes pagar contra entrega.", ["quiero una ducha"]) != []  # el método se llama "efectivo al recibir"
+    assert f("Puede pagar contraentrega o contra entrega.", ["quiero una ducha"]) == []  # PO, 2026-11-29: término regional
 
 
 # ---------------------------------------------------------------- el catálogo es interno

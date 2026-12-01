@@ -12,6 +12,7 @@ from mor.tools import crear_herramientas
 from mor.verificacion import _montos_envio, contradicciones_envio
 
 from .test_historial import agente, traza
+from tests.ayuda import cotizar
 
 ESPERADO = """\
 RECIBO DE COMPRA FAC-A1B2C30B
@@ -28,7 +29,7 @@ total de $38.490
 con entrega en: Calle 50 #77B - 11, Laureles, Medellín
 Nota: dejar en portería
 
-El método de pago: Efectivo (se paga al recibir)
+El método de pago: Contraentrega en efectivo (se paga al recibir)
 =========================================="""
 
 LINEA = {"cantidad": 1, "nombre": "Aceite de masaje Brisa", "unidad": "3 litros", "subtotal_cop": 27_990}
@@ -70,7 +71,7 @@ def test_los_tres_metodos_de_pago(metodo, esperado):
     assert normalizar_metodo(metodo) == esperado
 
 
-@pytest.mark.parametrize("malo", ["PSE", "nequi", "contraentrega", "", None])
+@pytest.mark.parametrize("malo", ["PSE", "nequi", "", None])
 def test_otros_metodos_se_rechazan(malo):
     with pytest.raises(ValueError, match="efectivo, transferencia o tarjeta"):
         normalizar_metodo(malo)
@@ -124,7 +125,7 @@ ITEMS = [{"producto_id": "PRB-001", "cantidad": 1}]
 def test_el_recibo_sale_de_la_herramienta_con_todos_los_datos(ctx):
     almacen, h, s = ctx
     s.consentimiento = True
-    cot = h["generar_cotizacion"](ITEMS, nota="llamar al llegar", **DATOS)
+    cot = cotizar(h, s, ITEMS, nota="llamar al llegar", **DATOS)
     r = cot["recibo"]
     assert r.startswith("RECIBO DE COMPRA FAC-") and cot["numero_recibo"] in r
     assert "Cliente: Ana Pérez" in r and "Contacto: 300 123 4567" in r and "Vigencia: 24 horas" in r
@@ -138,26 +139,26 @@ def test_el_recibo_sale_de_la_herramienta_con_todos_los_datos(ctx):
 def test_la_vigencia_es_de_24_horas(ctx):
     _, h, s = ctx
     s.consentimiento = True
-    cot = h["generar_cotizacion"](ITEMS, **DATOS)
+    cot = cotizar(h, s, ITEMS, **DATOS)
     dif = datetime.fromisoformat(cot["vigencia"]) - datetime.fromisoformat(cot["fecha_compra"])
     assert dif.total_seconds() == 24 * 3600
 
 
-@pytest.mark.parametrize("quitar,texto", [("direccion_entrega", "dirección de entrega"), ("titular", "titular"),
+@pytest.mark.parametrize("quitar,texto", [("direccion_entrega", "dirección de entrega"), ("titular", "quien recibe"),
                                           ("telefono_contacto", "teléfono"), ("metodo_pago", "método de pago")])
 def test_sin_un_dato_obligatorio_no_hay_recibo(ctx, quitar, texto):
     almacen, h, s = ctx
     s.consentimiento = True
     datos = {k: v for k, v in DATOS.items() if k != quitar}
     with pytest.raises(ValueError, match=texto):
-        h["generar_cotizacion"](ITEMS, **datos)
+        cotizar(h, s, ITEMS, **datos)
     assert almacen.cotizaciones == {}
 
 
 def test_sin_autorizacion_de_datos_no_hay_recibo(ctx):
-    almacen, h, _ = ctx
+    almacen, h, s = ctx
     with pytest.raises(ValueError, match="autorización"):
-        h["generar_cotizacion"](ITEMS, **DATOS)
+        cotizar(h, s, ITEMS, **DATOS)
     assert almacen.cotizaciones == {}
 
 
@@ -165,30 +166,30 @@ def test_titular_con_un_solo_nombre_se_rechaza(ctx):
     _, h, s = ctx
     s.consentimiento = True
     with pytest.raises(ValueError, match="nombre completo"):
-        h["generar_cotizacion"](ITEMS, **{**DATOS, "titular": "Ana"})
+        cotizar(h, s, ITEMS, **{**DATOS, "titular": "Ana"})
 
 
-def test_efectivo_suma_el_recargo_de_recaudo_cuando_supera_el_umbral(ctx):
+def test_la_contraentrega_en_efectivo_no_suma_recargo(ctx):
+    # Decisión del PO (2026-11-29): las facilidades para pagar no deben costarle más al cliente.
     _, h, s = ctx
     s.consentimiento = True
-    grande = [{"producto_id": "PRB-003", "cantidad": 1}]            # $250.000: supera el umbral de $150.000
-    efectivo = h["generar_cotizacion"](grande, **{**DATOS, "metodo_pago": "efectivo"})
-    tarjeta = h["generar_cotizacion"](grande, **{**DATOS, "metodo_pago": "tarjeta"})
-    assert efectivo["recargos_cop"] > 0 == tarjeta["recargos_cop"]
-    assert efectivo["total_cop"] == tarjeta["total_cop"] + efectivo["recargos_cop"]
-    assert "Recaudo en efectivo" in efectivo["recibo"]
-    # calcular_total da lo mismo cuando se le pasa el método de pago
-    assert h["calcular_total"](grande, "Sector Demo", metodo_pago="efectivo")["total_cliente_cop"] == efectivo["total_cop"]
-    assert h["calcular_total"](grande, "Sector Demo")["total_cliente_cop"] == tarjeta["total_cop"]
+    grande = [{"producto_id": "PRB-003", "cantidad": 1}]            # $250.000
+    efectivo = cotizar(h, s, grande, **{**DATOS, "metodo_pago": "contraentrega"})
+    tarjeta = cotizar(h, s, grande, **{**DATOS, "metodo_pago": "tarjeta"})
+    assert efectivo["recargos_cop"] == 0 == tarjeta["recargos_cop"] and efectivo["total_cop"] == tarjeta["total_cop"]
+    assert efectivo["metodo_pago"] == "efectivo" and "Contraentrega en efectivo (se paga al recibir)" in efectivo["recibo"]
+    assert "Recaudo en efectivo" not in efectivo["recibo"]
+    assert h["calcular_total"](grande, "Sector Demo", ["recaudo_efectivo"], metodo_pago="efectivo")["total_cliente_cop"] \
+        == tarjeta["total_cop"]
 
 
 def test_con_efectivo_no_hay_enlace_de_pago_y_con_tarjeta_si(ctx):
     almacen, h, s = ctx
     s.consentimiento = True
-    efectivo = h["generar_cotizacion"](ITEMS, **{**DATOS, "metodo_pago": "efectivo"})
+    efectivo = cotizar(h, s, ITEMS, **{**DATOS, "metodo_pago": "efectivo"})
     with pytest.raises(ValueError, match="efectivo"):
         h["generar_enlace_pago"](efectivo["cotizacion_id"])
-    tarjeta = h["generar_cotizacion"](ITEMS, **{**DATOS, "metodo_pago": "tarjeta"})
+    tarjeta = cotizar(h, s, ITEMS, **{**DATOS, "metodo_pago": "tarjeta"})
     assert h["generar_enlace_pago"](tarjeta["cotizacion_id"])["medio_pago"] == "tarjeta"
     assert almacen.enlaces_pago.keys() == {tarjeta["cotizacion_id"]}
 
@@ -283,7 +284,8 @@ def test_el_prompt_describe_el_flujo_de_compra_completo():
 def test_el_agente_real_expone_a_dspy_los_datos_nuevos_del_recibo():
     from mor.agent import MorAgent
     a = MorAgent(cliente_id="firma-recibo")
-    assert {"direccion_entrega", "titular", "telefono_contacto", "metodo_pago", "nota"} <= set(a.react.tools["generar_cotizacion"].args)
+    assert {"direccion_entrega", "titular", "telefono_contacto", "metodo_pago", "nota", "sin_factura", "cliente_tercero"} \
+        <= set(a.react.tools["resumen_pedido"].args)
     assert "metodo_pago" in a.react.tools["calcular_total"].args
 
 
@@ -357,7 +359,7 @@ def test_el_recibo_de_la_herramienta_usa_la_direccion_literal_del_cliente(ctx):
     _, h, s = ctx
     s.consentimiento = True
     s.mensajes_cliente.append("Sector Demo, torre 2")
-    cot = h["generar_cotizacion"](ITEMS, "Sector Demo", **{**DATOS, "direccion_entrega": "sector demo torre 2"})
+    cot = cotizar(h, s, ITEMS, "Sector Demo", **{**DATOS, "direccion_entrega": "sector demo torre 2"})
     assert "con entrega en: Sector Demo, torre 2" in cot["recibo"]
     assert cot["direccion_entrega"] == "Sector Demo, torre 2"
 
@@ -367,7 +369,7 @@ def test_el_recibo_rechaza_una_direccion_con_numeros_inventados(ctx):
     s.consentimiento = True
     s.mensajes_cliente.append("Sector Demo")
     with pytest.raises(ValueError, match="no dio"):
-        h["generar_cotizacion"](ITEMS, **{**DATOS, "direccion_entrega": "Sector Demo apto 501"})
+        cotizar(h, s, ITEMS, **{**DATOS, "direccion_entrega": "Sector Demo apto 501"})
     assert almacen.cotizaciones == {}
 
 

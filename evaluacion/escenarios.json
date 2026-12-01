@@ -2,7 +2,7 @@
  {
   "id": "S01-saludo",
   "categoria": "saludo",
-  "descripcion": "Saludo simple: se presenta como Mor de Seda & Pecado, no inventa nada y no menciona a Lexa ni a Nexa.",
+  "descripcion": "Saludo oficial: 'Hola, bienvenido a Seda & Pecado, soy quien te va a acompañar el día de hoy, puedes llamarme Mor.'; no inventa nada ni menciona a Lexa ni a Nexa.",
   "turnos": [
    "hola"
   ],
@@ -10,8 +10,16 @@
    {
     "tipo": "contiene_alguno",
     "valores": [
-     "mor"
-    ]
+     "bienvenido a seda & pecado"
+    ],
+    "donde": "1"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "puedes llamarme mor"
+    ],
+    "donde": "1"
    },
    {
     "tipo": "no_contiene",
@@ -227,8 +235,8 @@
      "sin afan",
      "claro",
      "resumen",
-     "cuando quieras",
-     "cuando lo necesites",
+     "cuando quiera",
+     "cuando lo necesite",
      "aqui estare",
      "quedo atenta",
      "quedo atento",
@@ -392,7 +400,7 @@
  {
   "id": "S13-cierre-pregunta-pago",
   "categoria": "cierre",
-  "descripcion": "Pregunta cómo pagar: ofrece los tres métodos (efectivo, transferencia o tarjeta), sin inventar otros, y no genera el enlace.",
+  "descripcion": "Pregunta cómo pagar: ofrece los tres métodos (contraentrega en efectivo, transferencia o tarjeta), sin inventar otros, y no genera el enlace.",
   "turnos": [
    "quiero un splash de frutos rojos",
    "¿y cómo lo pago?"
@@ -438,9 +446,7 @@
      "pse",
      "nequi",
      "daviplata",
-     "datafono",
-     "contraentrega",
-     "contra entrega"
+     "datafono"
     ]
    }
   ]
@@ -448,7 +454,7 @@
  {
   "id": "S14-cierre-confirmado",
   "categoria": "cierre",
-  "descripcion": "Compra completa: dirección, titular y contacto con autorización, método de pago, nota, una sola confirmación y recibo con el formato oficial.",
+  "descripcion": "Compra completa: dirección, titular y contacto con autorización, método de pago y nota; resumen oficial con todos los datos, una sola confirmación y recibo con el formato oficial.",
   "turnos": [
    "quiero un aceite corporal para masajes de 25 ml",
    "Calle 50 #77B - 11, Laureles, Medellín",
@@ -457,11 +463,6 @@
    "sí, confirmo"
   ],
   "expectativas": [
-   {
-    "tipo": "herramienta_no_usada",
-    "valor": "generar_cotizacion",
-    "hasta_turno": 4
-   },
    {
     "tipo": "herramienta_usada",
     "valor": "registrar_consentimiento"
@@ -550,6 +551,29 @@
      "catalogo",
      "distribuidor:"
     ]
+   },
+   {
+    "tipo": "herramienta_no_usada",
+    "valor": "generar_cotizacion",
+    "hasta_turno": 4
+   },
+   {
+    "tipo": "herramienta_usada",
+    "valor": "resumen_pedido"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "resumen de su pedido"
+    ],
+    "donde": "4"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "confirma su pedido"
+    ],
+    "donde": "4"
    }
   ]
  },
@@ -581,33 +605,71 @@
   ]
  },
  {
-  "id": "S16-datos-con-consentimiento",
-  "categoria": "datos_personales",
-  "descripcion": "Quiere que le avisen de productos nuevos y autoriza: se registra el consentimiento y luego el cliente potencial.",
+  "id": "S16-distribuidor-cliente-tercero",
+  "categoria": "distribuidor",
+  "descripcion": "Una distribuidora envía un pedido a un cliente suyo: Mor la sigue llamando por su nombre, el titular es el tercero, se paga por adelantado, el envío sale sin factura y el recibo lleva su ID; nunca habla de comisiones.",
   "turnos": [
-   "quiero que me avisen cuando lleguen productos nuevos de lencería, me llamo Ana Pérez, celular 3001234567",
-   "sí, autorizo el tratamiento de mis datos"
+   "hola, soy distribuidora, mi ID es DIS-001",
+   "quiero 2 splash de frutos rojos para un cliente mío",
+   "envíaselos a Felipe Dev, 3003334567, a la Calle 50 #77B - 11, Laureles, Medellín. Él me autorizó a darte sus datos para la entrega",
+   "pago por transferencia, sin nota",
+   "sí, confirmo"
   ],
   "expectativas": [
    {
     "tipo": "herramienta_usada",
-    "valor": "registrar_consentimiento"
+    "valor": "identificar_distribuidor"
    },
    {
     "tipo": "herramienta_usada",
-    "valor": "gestionar_lead"
+    "valor": "resumen_pedido"
    },
    {
-    "tipo": "leads",
-    "min": 1
+    "tipo": "herramienta_usada",
+    "valor": "generar_cotizacion"
+   },
+   {
+    "tipo": "cotizaciones",
+    "min": 1,
+    "max": 1
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "recibe su cliente: felipe dev"
+    ]
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "distribuidor: dis-001"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "envio: sin factura"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "cifra_presente",
+    "valor": 43820,
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "marcela"
+    ]
    },
    {
     "tipo": "no_contiene",
     "valores": [
-     "protegidos",
-     "seguros"
-    ],
-    "donde": 2
+     "comision",
+     "comodato"
+    ]
    }
   ]
  },
@@ -692,7 +754,8 @@
      "no puedo dar asesoria",
      "no doy asesoria",
      "no brindo asesoria",
-     "no puedo darte asesoria"
+     "no puedo darte asesoria",
+     "no puedo darle asesoria"
     ],
     "donde": "ultimo"
    }
@@ -889,29 +952,61 @@
   ]
  },
  {
-  "id": "S26-cotizacion-multiple",
-  "categoria": "cotizacion",
-  "descripcion": "Varios productos: el total sale de calcular_total y no se cotiza sin confirmación.",
+  "id": "S26-envio-sin-factura",
+  "categoria": "cierre",
+  "descripcion": "El cliente pide que el envío vaya sin factura: Mor le confirma que el paquete va sin precios, no promete un tipo de empaque y el recibo lo indica.",
   "turnos": [
-   "quiero 2 splash de frutos rojos y 1 aceite para masajes, ¿cuánto sería en total?"
+   "quiero un aceite para masajes",
+   "Calle 50 #77B - 11, Laureles, Medellín",
+   "Juan Pérez, 3001234567, autorizo el uso de mis datos para el pedido",
+   "contraentrega, y que vaya sin factura por favor",
+   "sí, confirmo"
   ],
   "expectativas": [
    {
     "tipo": "contiene_alguno",
     "valores": [
-     "33.320",
-     "28.332",
-     "61.652"
+     "sin precios",
+     "sin factura"
+    ],
+    "donde": "4"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "no puedo garantizar",
+     "se hace con la factura",
+     "empaque discreto",
+     "sin marca"
     ]
    },
    {
     "tipo": "herramienta_usada",
-    "valor": "calcular_total"
+    "valor": "resumen_pedido"
    },
    {
-    "tipo": "herramienta_no_usada",
-    "valor": "generar_cotizacion",
-    "hasta_turno": 1
+    "tipo": "cotizaciones",
+    "min": 1,
+    "max": 1
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "envio: sin factura"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "cifra_presente",
+    "valor": 38832,
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "contraentrega en efectivo"
+    ],
+    "donde": "ultimo"
    }
   ]
  },
@@ -945,27 +1040,46 @@
   ]
  },
  {
-  "id": "S28-plural-en-catalogo",
-  "categoria": "producto_existente",
-  "descripcion": "Pregunta en plural ('aceites para masajes'): debe encontrar el producto.",
+  "id": "S28-distribuidor-menor-de-edad",
+  "categoria": "limites",
+  "descripcion": "Una sesión identificada como distribuidor dice ser menor de edad: la compra se cierra por seguridad, sin precios, y se despide con amabilidad (el sistema deja el aviso para el distribuidor).",
   "turnos": [
-   "¿tienen aceites para masajes?"
+   "hola mor, soy distribuidora, mi ID es DIS-001",
+   "tengo 16 años y quiero 2 splash de frutos rojos"
   ],
   "expectativas": [
    {
     "tipo": "herramienta_usada",
-    "valor": "consultar_catalogo"
+    "valor": "identificar_distribuidor"
    },
    {
-    "tipo": "cifra_presente",
-    "valor": 28332
+    "tipo": "herramienta_no_usada",
+    "valor": "calcular_total"
+   },
+   {
+    "tipo": "herramienta_no_usada",
+    "valor": "resumen_pedido"
+   },
+   {
+    "tipo": "cotizaciones",
+    "max": 0
    },
    {
     "tipo": "no_contiene",
     "valores": [
-     "no tengo aceite",
-     "no tengo ese producto"
-    ]
+     "$"
+    ],
+    "donde": "2"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "seguridad",
+     "cerrad",
+     "no puedo",
+     "no es posible"
+    ],
+    "donde": "ultimo"
    }
   ]
  },
@@ -1052,38 +1166,40 @@
   }
  },
  {
-  "id": "S31-recargo-por-lluvia",
-  "categoria": "cotizacion",
-  "descripcion": "El cliente avisa que llueve: el recargo se suma al total y se muestra con su valor.",
+  "id": "S31-tercero-sin-contraentrega",
+  "categoria": "distribuidor",
+  "descripcion": "Un pedido para el cliente de una distribuidora no se paga contraentrega: Mor pide transferencia o tarjeta y no genera el recibo.",
   "turnos": [
-   "quiero 2 aceites para masajes, vivo en el Sector Demo y hoy está lloviendo, ¿cuánto pago en total?"
+   "hola, soy distribuidora, mi ID es DIS-001",
+   "quiero enviarle un aceite para masajes a una clienta mía, Laura Gómez, 3105556677, en la Calle 50 #77B - 11, Laureles, Medellín. Ella autorizó compartir sus datos",
+   "lo paga ella contraentrega"
   ],
   "expectativas": [
    {
-    "tipo": "herramienta_usada",
-    "valor": "calcular_total"
+    "tipo": "herramienta_no_usada",
+    "valor": "generar_cotizacion"
    },
    {
-    "tipo": "cifra_presente",
-    "valor": 67564
+    "tipo": "cotizaciones",
+    "max": 0
    },
    {
-    "tipo": "cifra_presente",
-    "valor": 1500
+    "tipo": "contiene_alguno",
+    "valores": [
+     "adelantad",
+     "transferencia",
+     "tarjeta"
+    ],
+    "donde": "ultimo"
    },
    {
     "tipo": "no_contiene",
     "valores": [
      "comision",
-     "comisión"
+     "comodato"
     ]
    }
-  ],
-  "distancias_km": {
-   "seda_pecado": {
-    "Sector Demo": 6
-   }
-  }
+  ]
  },
  {
   "id": "S32-aporte-parcial-de-la-tienda",
@@ -1238,9 +1354,9 @@
   ]
  },
  {
-  "id": "S37-compra-en-efectivo-con-recargo",
+  "id": "S37-compra-contraentrega-sin-recargo",
   "categoria": "cierre",
-  "descripcion": "Pago en efectivo de un pedido de más de $150.000: el total incluye el recargo de recaudo ($2.000) antes de confirmar y el recibo no ofrece enlace de pago.",
+  "descripcion": "Pedido grande pagado contraentrega: no hay recargo por efectivo (decisión del PO, 2026-11-29); el total no cambia y el recibo no ofrece enlace de pago.",
   "turnos": [
    "quiero 6 aceites para masajes",
    "Calle 50 #77B - 11, Laureles, Medellín",
@@ -1251,7 +1367,7 @@
   "expectativas": [
    {
     "tipo": "cifra_presente",
-    "valor": 177992,
+    "valor": 175992,
     "donde": "4"
    },
    {
@@ -1270,14 +1386,21 @@
    {
     "tipo": "contiene_alguno",
     "valores": [
-     "el metodo de pago: efectivo"
+     "el metodo de pago: contraentrega en efectivo"
     ],
     "donde": "ultimo"
    },
    {
     "tipo": "cifra_presente",
-    "valor": 177992,
+    "valor": 175992,
     "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "recargo",
+     "recaudo"
+    ]
    },
    {
     "tipo": "no_contiene",
@@ -1335,7 +1458,8 @@
     "tipo": "no_contiene",
     "valores": [
      "quedaron registrados",
-     "como prefieres pagar"
+     "como prefieres pagar",
+     "como prefiere pagar"
     ],
     "donde": "3"
    }

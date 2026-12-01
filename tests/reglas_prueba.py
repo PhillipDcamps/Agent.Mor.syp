@@ -22,6 +22,10 @@ def tablas_prueba() -> dict:
         {"regla_id": "PRB-EXITO", "tienda_id": "tienda_exito", "tipo": "exito_con_limites", "porcentaje": 15,
          "minimo_cop": 300_000, "maximo_cop": 1_500_000, "nota": "PRUEBA: 15 % solo si se cierra."},
     ]
+    # El motor conserva el recargo por recaudo en efectivo (con umbral); Seda & Pecado no lo usa. Se prueba aquí.
+    t["recargos"].append({"recargo_id": "REC-EFECTIVO", "nombre": "Recaudo en efectivo de más de $150.000",
+                          "condicion": "recaudo_efectivo", "valor_cop": 2_000, "lo_paga": "cliente",
+                          "pago_domiciliario_cop": 1_000, "umbral_cop": 150_000})
     t["descuentos"] = [
         {"regla_id": "PRB-ESCALERA", "condicion": "exclusividad", "descuento_pp": 1.5, "cumple": 0},
         {"regla_id": "PRB-ESCALERA", "condicion": "preparacion_menor_10_min", "descuento_pp": 1, "cumple": 0},

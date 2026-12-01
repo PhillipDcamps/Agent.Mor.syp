@@ -2,6 +2,7 @@
 import dspy
 import pytest
 
+from mor.prompts import SALUDO_OFICIAL
 from mor.agent import MorAgent
 from mor.prompts import FALLBACK_SEGURO
 
@@ -53,7 +54,7 @@ def test_el_detector_de_confirmacion_recibe_la_pregunta_de_mor():
     a = agente([(pregunta, {}), ("Listo.", {})], confirma=True)
     a.forward(mensaje_cliente="hola")
     a.forward(mensaje_cliente="sí")
-    assert a.confirmaciones[-1]["ultima_respuesta_mor"] == pregunta
+    assert a.confirmaciones[-1]["ultima_respuesta_mor"] == f"{SALUDO_OFICIAL} {pregunta}"   # primer turno: con saludo
     assert a.sesion.confirmacion_vigente is True
 
 
@@ -89,7 +90,7 @@ def test_si_escalo_de_verdad_puede_decirlo():
     a = agente([("Ya dejé tu caso con un asesor de Seda & Pecado.", traza("escalar_a_asesor", "Conversación transferida"))])
     out = a.forward(mensaje_cliente="sí")
     assert out.problemas_crudos == []
-    assert out.respuesta.startswith("Ya dejé")
+    assert out.respuesta.startswith(SALUDO_OFICIAL + " Ya dejé")
 
 
 def test_si_la_herramienta_fallo_no_cuenta_como_ejecutada():
@@ -179,8 +180,9 @@ def test_consultar_sin_mencionar_no_cuenta_como_ofrecido():
 
 def test_el_agente_real_conserva_la_firma_de_las_herramientas_protegidas():
     a = MorAgent(cliente_id="firma")
-    args = a.react.tools["generar_cotizacion"].args
+    args = a.react.tools["resumen_pedido"].args
     assert "productos" in args and "consulta" in a.react.tools["consultar_catalogo"].args
+    assert a.react.tools["generar_cotizacion"].args == {}     # el recibo sale del resumen confirmado
     assert "sector_cliente" in a.react.tools["calcular_domicilio"].args
 
 
@@ -261,7 +263,7 @@ def test_si_falla_el_clasificador_se_usa_un_estado_neutro_y_se_entrega_la_respue
         raise error_de_formato()
     a.clasificar_estado = falla
     out = a.forward(mensaje_cliente="hola")
-    assert out.respuesta == "Hola, soy Mor." and "falló la clasificación" in out.estado_interno.siguiente_accion
+    assert out.respuesta == SALUDO_OFICIAL and "falló la clasificación" in out.estado_interno.siguiente_accion
 
 
 def test_los_errores_de_saldo_o_configuracion_no_se_esconden():

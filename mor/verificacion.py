@@ -185,7 +185,8 @@ def cobertura_no_verificada(respuesta: str, ejecutadas) -> list[str]:
 
 
 # ------------------------------------------------------------------ medios de pago
-_MEDIOS_PAGO = re.compile(r"\b(contra ?entrega|pse|nequi|daviplata|datafono)\b")   # efectivo, transferencia y tarjeta son los oficiales
+# Oficiales: contraentrega en efectivo, transferencia y tarjeta (la contraentrega se permite desde 2026-11-29).
+_MEDIOS_PAGO = re.compile(r"\b(pse|nequi|daviplata|datafono)\b")
 
 
 def medios_de_pago_no_respaldados(respuesta: str, fuentes) -> list[str]:
@@ -318,3 +319,24 @@ def avisos_de_estilo(texto: str, max_frases: int = 5, max_preguntas: int = 2) ->
     if texto.count("?") > max_preguntas:
         avisos.append(f"demasiadas preguntas ({texto.count('?')}, máximo {max_preguntas})")
     return avisos
+
+
+# ------------------------------------------------------------------ nombres de producto (v0.2)
+_PRESENTACION = re.compile(r"\s*\d+([.,]\d+)?\s*(ml|l|g|gr|kg|oz|unidades|und|un)\b.*$")
+
+
+def nombres_alterados(respuesta: str, nombres) -> list[str]:
+    """Decisión del PO (2026-11-29): los productos se nombran EXACTO (el contenido varía según la presentación).
+    Avisa cuando la respuesta menciona un producto con sus palabras cambiadas ("5 lubricantes mango electrizantes").
+    Una mención corta ("el aceite") no cuenta: solo cuando aparecen todas las palabras clave pero no el nombre."""
+    texto = normalizar(respuesta)
+    palabras_texto = re.findall(r"[a-z0-9]+", texto)
+    problemas = []
+    for nombre in nombres:
+        base = _PRESENTACION.sub("", normalizar(nombre)).strip()
+        claves = [w for w in re.findall(r"[a-z]+", base) if len(w) >= 4]
+        if len(claves) < 2 or base in texto:
+            continue
+        if all(any(p.startswith(c[:5]) for p in palabras_texto) for c in claves):
+            problemas.append(f"nombre de producto alterado: escribe '{nombre}' tal cual (la cantidad va antes: '5 x {nombre}')")
+    return problemas

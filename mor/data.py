@@ -73,6 +73,11 @@ class Sesion:
     fuentes: list = field(default_factory=list)             # textos que respaldan las cifras (cliente y herramientas)
     mensajes_cliente: list = field(default_factory=list)    # solo lo que escribió el cliente (para dejar su dirección literal)
     distribuidor_id: str = ""            # distribuidor identificado con su ID (lo verifica identificar_distribuidor)
+    # v0.2
+    turno: int = 0                       # número de turno (lo lleva el agente): el resumen se confirma en un turno posterior
+    pedido_en_curso: dict = field(default_factory=dict)   # último pedido calculado (productos y entrega)
+    resumen_pendiente: dict = field(default_factory=dict) # resumen oficial que el cliente debe confirmar
+    menor_de_edad: bool = False          # el cliente dijo o dejó ver que es menor: no se le vende (bloqueo en código)
 
 
 @dataclass
@@ -87,6 +92,7 @@ class Almacen:
     seguimientos: list[Seguimiento] = field(default_factory=list)
     sesiones: dict[str, Sesion] = field(default_factory=dict)
     comisiones: list[dict] = field(default_factory=list)   # INTERNO: comisión de cada cotización generada. Nunca se muestra.
+    notificaciones: list[dict] = field(default_factory=list)  # avisos pendientes de envío (los enviará n8n)
     reglas: ReglasPublicadas = field(default_factory=lambda: ReglasPublicadas(tiendas_validas=set(TIENDAS)))
     catalogo: Catalogo = field(default_factory=lambda: Catalogo(
         tiendas_validas=set(TIENDAS), fijos=PRODUCTOS_FIJOS, prefijos=PREFIJOS_PRODUCTO))

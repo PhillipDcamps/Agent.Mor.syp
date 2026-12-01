@@ -13,6 +13,7 @@ from mor.data import DISTANCIAS_KM, Almacen
 from mor.tools import crear_herramientas
 
 from tests.reglas_prueba import TIENDAS_PRUEBA as TIENDAS, repo_prueba, tablas_prueba
+from tests.ayuda import cotizar
 
 
 @pytest.fixture
@@ -260,7 +261,7 @@ def test_cotizacion_con_domicilio_guarda_comision_aparte(ctx, monkeypatch):
     almacen, h, sesion = ctx
     sesion.confirmacion_vigente = True
     sesion.consentimiento = True
-    cot = h["generar_cotizacion"]([{"producto_id": "PRB-001", "cantidad": 2}], "Sector Demo", ["lluvia"],
+    cot = cotizar(h, sesion, [{"producto_id": "PRB-001", "cantidad": 2}], "Sector Demo", ["lluvia"],
                                   direccion_entrega="Sector Demo", titular="Ana Pérez", telefono_contacto="300 123 4567",
                                   metodo_pago="transferencia")
     assert (cot["subtotal_cop"], cot["domicilio_cop"], cot["recargos_cop"], cot["total_cop"]) == (120_000, 9_400, 1_500, 130_900)
@@ -272,14 +273,14 @@ def test_cotizacion_sin_direccion_se_rechaza_y_pide_los_datos(ctx):
     _, h, sesion = ctx
     sesion.confirmacion_vigente = True
     with pytest.raises(ValueError, match="dirección de entrega completa"):
-        h["generar_cotizacion"]([{"producto_id": "PRB-003", "cantidad": 1}])
+        cotizar(h, sesion, [{"producto_id": "PRB-003", "cantidad": 1}])
 
 
 def test_cotizacion_con_sector_sin_distancia_se_rechaza(ctx):
     _, h, sesion = ctx
     sesion.confirmacion_vigente = sesion.consentimiento = True
     with pytest.raises(ValueError, match="No estimes"):
-        h["generar_cotizacion"]([{"producto_id": "PRB-001"}], direccion_entrega="Sector inventado", titular="Ana Pérez",
+        cotizar(h, sesion, [{"producto_id": "PRB-001"}], direccion_entrega="Sector inventado", titular="Ana Pérez",
                                telefono_contacto="3001234567", metodo_pago="tarjeta")
 
 

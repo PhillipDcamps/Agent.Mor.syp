@@ -4,6 +4,7 @@ import pytest
 from mor.data import Almacen, DISTANCIAS_KM
 from mor.prompts import detectar_violaciones
 from mor.tools import crear_herramientas
+from tests.ayuda import cotizar
 
 
 @pytest.fixture
@@ -40,23 +41,43 @@ def test_lead_exige_consentimiento(ctx):
 DATOS = dict(titular="Ana Pérez", telefono_contacto="300 123 4567", metodo_pago="transferencia")
 
 
-def test_cotizacion_exige_confirmacion_del_cliente(ctx, monkeypatch):
+def test_el_recibo_exige_resumen_previo_y_confirmacion_en_otro_turno(ctx, monkeypatch):
     monkeypatch.setitem(DISTANCIAS_KM, "seda_pecado", {"sector demo": 6})
-    _, h, sesion = ctx
+    almacen, h, sesion = ctx
     items = [{"producto_id": "PRB-001", "cantidad": 2}]
+    with pytest.raises(ValueError, match="No hay un resumen"):
+        h["generar_cotizacion"]()
+    sesion.consentimiento = True
+    r = h["resumen_pedido"](items, direccion_entrega="Sector Demo", **DATOS)
+    assert r["resumen"].startswith("RESUMEN DE SU PEDIDO") and "2 x Aceite de masaje Sensia" in r["resumen"]
+    sesion.confirmacion_vigente = True
+    with pytest.raises(ValueError, match="todavía no ha visto el resumen"):   # mismo turno: no ha podido confirmar
+        h["generar_cotizacion"]()
+    sesion.turno += 1
+    sesion.confirmacion_vigente = False
     with pytest.raises(ValueError, match="REQUIERE_CONFIRMACION"):
-        h["generar_cotizacion"](items)
-    sesion.confirmacion_vigente = sesion.consentimiento = True
-    cot = h["generar_cotizacion"](items, direccion_entrega="Sector Demo", **DATOS)
+        h["generar_cotizacion"]()
+    sesion.confirmacion_vigente = True
+    cot = h["generar_cotizacion"]()
     assert cot["subtotal_cop"] == 120_000 and cot["total_cop"] == 120_000 + cot["domicilio_cop"]
+    assert sesion.resumen_pendiente == {}                         # un resumen se confirma una sola vez
     assert "url_pago" in h["generar_enlace_pago"](cot["cotizacion_id"])
 
 
-def test_cotizacion_sin_precio_se_rechaza(ctx):
+def test_si_falta_un_dato_no_hay_resumen_para_confirmar(ctx):
     _, h, sesion = ctx
-    sesion.confirmacion_vigente = True
+    sesion.consentimiento = True
+    with pytest.raises(ValueError, match="Faltan datos para el despacho: teléfono de contacto"):
+        h["resumen_pedido"]([{"producto_id": "PRB-001"}], direccion_entrega="Sector Demo", titular="Ana Pérez",
+                            metodo_pago="tarjeta")
+    assert sesion.resumen_pendiente == {}
+
+
+def test_un_producto_inexistente_se_rechaza(ctx):
+    _, h, sesion = ctx
+    sesion.consentimiento = True
     with pytest.raises(ValueError):
-        h["generar_cotizacion"]([{"producto_id": "LIV-001"}])
+        cotizar(h, sesion, [{"producto_id": "NO-EXISTE"}], direccion_entrega="Sector Demo", **DATOS)
 
 
 def test_domicilio_segun_el_tarifario(ctx, monkeypatch):

@@ -61,7 +61,9 @@ def test_el_recibo_exige_resumen_previo_y_confirmacion_en_otro_turno(ctx, monkey
     cot = h["generar_cotizacion"]()
     assert cot["subtotal_cop"] == 120_000 and cot["total_cop"] == 120_000 + cot["domicilio_cop"]
     assert sesion.resumen_pendiente == {}                         # un resumen se confirma una sola vez
-    assert "url_pago" in h["generar_enlace_pago"](cot["cotizacion_id"])
+    with pytest.raises(ValueError, match="Con transferencia no hay enlace"):   # v0.2.1: transferencia = cuentas
+        h["generar_enlace_pago"](cot["cotizacion_id"])
+    assert "pagoSyP089" in cot["instrucciones_pago"]
 
 
 def test_si_falta_un_dato_no_hay_resumen_para_confirmar(ctx):

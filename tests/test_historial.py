@@ -40,8 +40,8 @@ def agente(respuestas, confirma=False, reescritura=None, solicita_humano=False):
 
 # ------------------------------------------------------------------ HU-1.1
 def test_la_transcripcion_incluye_lo_que_mor_pregunto():
-    pregunta = "¿Te parece bien que te contacte un asesor?"
-    a = agente([(pregunta, {}), ("Listo, quedas en contacto con un asesor.", {})], confirma=True)
+    pregunta = "¿Le parece bien que lo contacte un asesor?"
+    a = agente([(pregunta, {}), ("Listo, queda en contacto con un asesor.", {})], confirma=True)
     a.forward(mensaje_cliente="tengo 50.000, ¿cuánto vale el envío?")
     a.forward(mensaje_cliente="sí")
     historial = a.react.llamadas[1]["historial"]
@@ -50,7 +50,7 @@ def test_la_transcripcion_incluye_lo_que_mor_pregunto():
 
 
 def test_el_detector_de_confirmacion_recibe_la_pregunta_de_mor():
-    pregunta = "¿Te parece bien que te contacte un asesor?"
+    pregunta = "¿Le parece bien que lo contacte un asesor?"
     a = agente([(pregunta, {}), ("Listo.", {})], confirma=True)
     a.forward(mensaje_cliente="hola")
     a.forward(mensaje_cliente="sí")
@@ -67,7 +67,7 @@ def test_primer_turno_no_hay_historia_y_nada_que_confirmar():
 
 
 def test_pedir_una_persona_se_detecta_desde_el_primer_turno():
-    a = agente([("Claro, te conecto.", {})], solicita_humano=True)
+    a = agente([("Claro, ya lo conecto.", {})], solicita_humano=True)
     a.forward(mensaje_cliente="quiero hablar con una persona")
     assert a.sesion.solicita_humano is True
 
@@ -128,7 +128,7 @@ def test_no_se_contradice_con_el_envio_ya_informado():
 
 # ------------------------------------------------------------------ queja o petición de una persona
 def test_ante_una_queja_el_contexto_le_indica_escalar_de_inmediato():
-    a = agente([("Lamento lo ocurrido, ya te conecto.", {})], solicita_humano=True)
+    a = agente([("Lamento lo ocurrido, ya lo conecto.", {})], solicita_humano=True)
     out = a.forward(mensaje_cliente="me llegó dañado y quiero hacer un reclamo")
     assert "escalar_a_asesor" in a.react.llamadas[0]["contexto"]
     assert out.lectura == {"confirma": False, "solicita_humano": True}
@@ -141,7 +141,7 @@ def test_sin_queja_el_contexto_no_empuja_a_escalar():
 
 
 def test_la_peticion_de_una_persona_sigue_valiendo_hasta_escalar():
-    a = agente([("¿Qué necesitas?", {}), ("Ya te conecto.", {})])
+    a = agente([("¿Qué necesita?", {}), ("Ya lo conecto.", {})])
     a.detectar_confirmacion = lambda **kw: dspy.Prediction(
         confirma=False, solicita_humano=(kw["mensaje_cliente"] == "quiero hablar con alguien"))
     a.forward(mensaje_cliente="quiero hablar con alguien")

@@ -24,6 +24,7 @@ from .recibo import (
     armar_documento_entrega, armar_recibo, armar_resumen, direccion_literal, limpiar_nota, normalizar_metodo,
     validar_telefono, validar_titular,
 )
+from .pagos import instrucciones_transferencia
 from .seguridad import MENSAJE_BLOQUEO, marcar_menor
 from .texto import normalizar as _normalizar
 from .models import (
@@ -125,7 +126,9 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
         y el presupuesto máximo en pesos. Devuelve id, nombre, tienda, beneficios, precio y
         condiciones. Cada producto puede traer `alternativas`: otras marcas o presentaciones que cubren la misma
         necesidad, con `ahorro_cop` (cuánto se ahorra el cliente) o `mas_caro_cop`. Úsalas cuando el cliente objete
-        el precio. Si devuelve 'sin_coincidencias', no inventes: dilo y ofrece un asesor humano."""
+        el precio. Si el cliente dio un presupuesto, pásalo en `presupuesto_max`: si nada de lo que busca cabe pero otro
+        producto sí, llega en `otros_en_presupuesto`. Si devuelve 'sin_coincidencias', no inventes: dilo y ofrece un
+        asesor humano."""
         _exigir_mayor_de_edad()
         palabras = [_normalizar(p) for p in consulta.split() if len(p) > 2]
         resultados = []
@@ -146,6 +149,17 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
             if relevante:
                 resultados.append((3 * en_nombre + en_texto + bonus, p))
         resultados.sort(key=lambda t: -t[0])
+        if not resultados and presupuesto_max is not None:
+            # v0.2.1 (banco, S25): "tengo 20.000" no es "no hay nada": si otro producto cabe, se ofrece.
+            otros = [p for p in almacen.catalogo.productos() if p.perfil_ideal in ("ambos", tipo_cliente)
+                     and p.precio_cop is not None and p.precio_cop <= presupuesto_max]
+            if otros:
+                return [{"resultado": "sin_coincidencias_en_presupuesto",
+                         "mensaje": "Lo que busca no cabe en ese presupuesto, pero estos productos sí. Ofrécele UNO con su "
+                                    "nombre exacto y su precio, aclara que es otro producto y pregúntale si le interesa. "
+                                    "No digas que no hay nada en su presupuesto.",
+                         "otros_en_presupuesto": [{**_sin_interno(p.model_dump()), "tienda": TIENDAS[p.tienda_id].nombre}
+                                                  for p in sorted(otros, key=lambda x: x.precio_cop)[:3]]}]
         if not resultados:
             return [{"resultado": "sin_coincidencias",
                      "mensaje": "No hay productos que cumplan esos filtros (producto, presupuesto o tipo de cliente). "
@@ -382,6 +396,7 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
             valor_contraentrega_cop=cobro.total_cliente_cop if ped["metodo"] == "efectivo" else 0)
         almacen.cotizaciones[cot.cotizacion_id] = cot
         sesion.resumen_pendiente = {}
+        sesion.ultima_cotizacion_id = cot.cotizacion_id
         # Decisión del PO (2026-11-29): el código registra el pedido confirmado con el pago pendiente. Pasa a "venta"
         # cuando se confirme el pago (liquidación de la contraentrega o pasarela), con la integración.
         almacen.resultados.append(Resultado(
@@ -397,13 +412,24 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
                                      "estado": "por_definir" if not dist or dist.comision_pct is None else "definida"}
         almacen.comisiones.append(traza)
         vista = cot.model_dump(exclude={"documento_entrega", "valor_contraentrega_cop"})
-        vista["nota_para_mor"] = ("El pedido quedó confirmado con el pago pendiente: no digas que ya está pagado. "
-                                  + ("El paquete va sin precios. " if ped["sin_factura"] else ""))
+        nota = ("El pedido quedó confirmado con el pago pendiente: no digas que ya está pagado. "
+                + ("El paquete va sin precios. " if ped["sin_factura"] else ""))
+        if ped["metodo"] == "transferencia":
+            # v0.2.1: el código pega los datos de las cuentas debajo del recibo (config/cuentas_pago.json).
+            vista["instrucciones_pago"] = instrucciones_transferencia(cobro.total_cliente_cop)
+            nota += ("El sistema pone los datos de las cuentas y la solicitud del comprobante debajo del recibo: no "
+                     "escribas números de cuenta ni ofrezcas un enlace de pago.")
+        elif ped["metodo"] == "tarjeta":
+            nota += "Pregúntale si quiere que le genere el enlace de pago."
+        else:
+            nota += "Recuérdale que paga en efectivo cuando el mensajero le entregue el paquete."
+        vista["nota_para_mor"] = nota
         return vista
 
     def generar_enlace_pago(cotizacion_id: str, medio_pago: Optional[str] = None) -> dict:
         """[REQUIERE_CONFIRMACION] Genera un enlace de pago seguro para un recibo ya creado cuyo método de pago es
-        transferencia o tarjeta. Con efectivo no hay enlace: el cliente paga al recibir.
+        TARJETA. Con transferencia no hay enlace (el cliente ya tiene las cuentas debajo del recibo) y con efectivo
+        tampoco (paga al recibir).
         SIMULADO en esta versión: conectar a la pasarela de pagos real."""
         _exigir_mayor_de_edad()
         _exigir_confirmacion("generar el enlace de pago")
@@ -412,11 +438,36 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
         metodo = almacen.cotizaciones[cotizacion_id].metodo_pago or normalizar_metodo(medio_pago)
         if metodo == "efectivo":
             raise ValueError("El cliente eligió pagar en efectivo al recibir: no hay enlace de pago. Recuérdaselo.")
+        if metodo == "transferencia":
+            raise ValueError("Con transferencia no hay enlace de pago: el cliente ya tiene los datos de las cuentas debajo "
+                             "del recibo. Pídele que comparta por aquí el pantallazo del comprobante.")
         enlace = {"url_pago": f"https://pagos.sedaypecado.example/{nuevo_id('PAGO')}",
                   "fecha_expiracion": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"),
                   "medio_pago": metodo}
         almacen.enlaces_pago[cotizacion_id] = enlace
         return enlace
+
+    def registrar_comprobante() -> dict:
+        """Úsala cuando el cliente diga que ya hizo la transferencia o comparta el comprobante (pantallazo) del pago
+        del último recibo. NO confirma el pago: lo deja pendiente de verificación por la tienda."""
+        _exigir_mayor_de_edad()
+        cot = almacen.cotizaciones.get(sesion.ultima_cotizacion_id)
+        if not cot:
+            raise ValueError("No hay un recibo en esta conversación. Primero se arma el pedido y se genera el recibo.")
+        if cot.metodo_pago != "transferencia":
+            raise ValueError("El comprobante solo aplica a pagos por transferencia; este recibo es "
+                             + ("contraentrega en efectivo." if cot.metodo_pago == "efectivo" else "con tarjeta."))
+        if cot.estado_pago != "comprobante_por_verificar":
+            cot.estado_pago = "comprobante_por_verificar"
+            almacen.notificaciones.append({
+                "tipo": "comprobante_transferencia", "cotizacion_id": cot.cotizacion_id,
+                "numero_recibo": cot.numero_recibo, "total_cop": cot.total_cop, "cliente_id": cliente_id,
+                "distribuidor_id": sesion.distribuidor_id, "fecha": _ahora(), "estado": "pendiente_envio",
+                "mensaje": f"El cliente compartió el comprobante de la transferencia del recibo {cot.numero_recibo}. "
+                           "Verifique el pago para despachar."})
+        return {"estado_pago": "comprobante_por_verificar",
+                "nota_para_mor": "Agradécele el comprobante y dile que la tienda verifica el pago para despachar su "
+                                 "pedido. No digas que el pago ya llegó, que quedó aprobado ni cuándo se despacha."}
 
     def agendar_cita(
         tipo: Literal["asesoria", "demo", "cierre", "postventa"],
@@ -492,6 +543,6 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
 
     return [
         consultar_catalogo, consultar_tienda, identificar_distribuidor, calcular_domicilio, calcular_total, registrar_consentimiento,
-        gestionar_lead, resumen_pedido, generar_cotizacion, generar_enlace_pago, agendar_cita,
+        gestionar_lead, resumen_pedido, generar_cotizacion, generar_enlace_pago, registrar_comprobante, agendar_cita,
         enviar_propuesta, escalar_a_asesor, registrar_resultado, programar_seguimiento,
     ]

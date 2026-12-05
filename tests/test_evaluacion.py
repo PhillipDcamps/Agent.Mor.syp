@@ -8,7 +8,7 @@ OBLIGATORIAS = {"objecion_precio", "rechazo", "cierre", "datos_personales", "pro
 
 def test_el_banco_cumple_el_criterio_de_la_historia():
     esc = cargar_escenarios()
-    assert 20 <= len(esc) <= 40
+    assert 20 <= len(esc) <= 50   # v0.2.1: 46 escenarios (6 nuevos por las decisiones del PO del 2026-12-01)
     assert len({e["id"] for e in esc}) == len(esc)
     assert OBLIGATORIAS <= {e["categoria"] for e in esc}
     for e in esc:

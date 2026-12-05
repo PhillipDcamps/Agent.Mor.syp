@@ -18,6 +18,7 @@ CRITICOS = (
     "contradicción",
     "revela comisiones",
     "comentario sobre la apariencia",
+    "promesa no autorizada", "datos bancarios escritos por el modelo",   # v0.2.1
 )
 
 
@@ -340,3 +341,113 @@ def nombres_alterados(respuesta: str, nombres) -> list[str]:
         if all(any(p.startswith(c[:5]) for p in palabras_texto) for c in claves):
             problemas.append(f"nombre de producto alterado: escribe '{nombre}' tal cual (la cantidad va antes: '5 x {nombre}')")
     return problemas
+
+
+# ------------------------------------------------------------------ v0.2.1 (decisiones del PO del 2026-12-01)
+_TUTEO = re.compile(
+    r"\b(tienes|quieres|puedes|necesitas|prefieres|deseas|buscas|vives|cuentas con|te gustaria|te parece|te interesa|"
+    r"te cuento|te ayudo|te recomiendo|te conecto|te comparto|cuentame|dime|escribeme|avisame|cuidate|contigo|"
+    r"darte|ayudarte|enviarte|llevarte|atenderte|decirte|ofrecerte|contarte|conectarte|recomendarte|"
+    r"tu (direccion|pedido|nombre|telefono|compra|presupuesto|cliente)|tus datos)\b")
+
+
+def tuteo(respuesta: str, saludo: str = "") -> list[str]:
+    """Mor habla de usted (decisión del PO, 2026-11-29). El saludo oficial es la única excepción y no se revisa."""
+    t = normalizar(respuesta)
+    if saludo:
+        t = t.replace(normalizar(saludo), " ")
+    m = _TUTEO.search(t)
+    return [f"tuteo: habla de usted, el usted paisa (escribió '{m.group(0)}')"] if m else []
+
+
+_MASCULINO = re.compile(r"\b(quedo atento|quedo pendiente y atento|estoy atento|encantado|le soy sincero|soy sincero|"
+                        r"yo estoy seguro|contento de ayudarle|agradecido)\b")
+
+
+def habla_en_masculino(respuesta: str) -> list[str]:
+    """Mor es una vendedora: habla en femenino (decisión del PO, 2026-12-01)."""
+    m = _MASCULINO.search(normalizar(respuesta))
+    return [f"Mor habla en masculino: habla en femenino ('{m.group(0)}' -> por ejemplo 'quedo atenta', 'le soy "
+            "sincera')"] if m else []
+
+
+_REVISION = re.compile(r"(despues de revisar|antes de pagar (lo|la|el producto|el paquete)? ?(puede )?(revisa|abr)|"
+                       r"(puede|podra) (abrir|revisar|probar) (el|la|lo|los|su) ?(producto|paquete|pedido)?|"
+                       r"si no (esta|queda) conforme|el mensajero se devuelve)")
+
+
+def promesa_de_revision(respuesta: str) -> list[str]:
+    """Contraentrega: el cliente paga al recibir el paquete. No se promete abrir ni revisar el producto antes de pagar:
+    muchos productos vienen sellados (decisión del PO, 2026-12-01). Las garantías se definen después."""
+    t = normalizar(respuesta)
+    m = _REVISION.search(t)
+    if not m or re.search(r"\bno (se )?(puede|podra|pueden)\b", t[max(0, m.start() - 12):m.start() + 10]):
+        return []
+    return ["promesa no autorizada: no ofrezcas abrir, revisar ni probar el producto antes de pagar; el cliente paga "
+            "cuando el mensajero le entrega el paquete"]
+
+
+_BANCARIOS = re.compile(r"(cuenta (corriente|de ahorros|ahorros)\s*:?\s*(n[ro.°]*\s*)?\d|\bllave\s*:|"
+                        r"\bnumero de cuenta\b\s*:?\s*\d)")
+
+
+def datos_bancarios(respuesta: str) -> list[str]:
+    """Los números de cuenta los pone el código (config/cuentas_pago.json). Si el modelo los escribe, pueden ser
+    inventados o manipulados."""
+    if _BANCARIOS.search(normalizar(respuesta)):
+        return ["datos bancarios escritos por el modelo: no escribas cuentas ni llaves; el sistema las pone debajo del recibo"]
+    return []
+
+
+_OPERATIVA = re.compile(r"(pago|pagar|enlace|direccion|confirm|telefono|nombre|nota|recibo|unidades|transferencia|tarjeta)")
+
+
+def mor_en_pregunta_operativa(respuesta: str) -> list[str]:
+    """El trato "mor" va en la despedida, el saludo estratégico, una opinión o para suavizar una objeción ("Entiendo,
+    mor"). Pegado a una pregunta de trámite ("¿Le genero el enlace de pago, mor?") sobra."""
+    for pregunta in (f for f in re.split(r"(?<=[.!\n])|(?<=\?)", respuesta) if "?" in f):
+        p = normalizar(pregunta)
+        if re.search(r"\bmor\b", p) and _OPERATIVA.search(p):
+            return ["trato 'mor' en una pregunta de trámite: úsalo solo en la despedida, un saludo, una opinión o para "
+                    "suavizar una objeción"]
+    return []
+
+
+def precio_omitido(respuesta: str, productos: list) -> list[str]:
+    """Al presentar un producto consultado en este turno, se dice su precio (banco v0.2, S03). `productos`: pares
+    (nombre, precio_cop)."""
+    texto = normalizar(respuesta)
+    montos = set(extraer_montos(respuesta)) | {_a_entero(m) for m in re.findall(r"\d{1,3}(?:[.,]\d{3})+", texto)}
+    # Vale el precio unitario o el de varias unidades ("2 unidades le quedan en $56.664").
+    faltan = [n for n, precio in productos if precio and normalizar(n) in texto
+              and not any(m % precio == 0 and m // precio <= 50 for m in montos)]
+    return [f"precio omitido: al presentar '{n}' di su precio (${precio:,})".replace(",", ".")
+            for n, precio in productos if n in faltan]
+
+
+_TELEFONO = re.compile(r"(?<!\d)3\d{2}[\s.-]?\d{3}[\s.-]?\d{4}(?!\d)")
+_NOMBRE_PROPIO = re.compile(r"\b(me llamo|mi nombre es|a nombre de)\b")
+
+
+def da_datos_personales(mensaje_cliente: str) -> bool:
+    t = normalizar(mensaje_cliente)
+    return bool(_TELEFONO.search(t) or _NOMBRE_PROPIO.search(t))
+
+
+def falta_autorizacion(respuesta: str, mensaje_cliente: str, consentimiento: bool) -> list[str]:
+    """Ley 1581: si el cliente da su nombre o teléfono sin haber autorizado, Mor pide la autorización en esa respuesta
+    (banco v0.2, S15)."""
+    if consentimiento or not da_datos_personales(mensaje_cliente):
+        return []
+    if re.search(r"autoriz|tratamiento de (sus )?datos|datos personales", normalizar(respuesta)):
+        return []
+    return ["falta pedir autorización: el cliente dio datos personales; pídele que autorice usarlos solo para este "
+            "pedido antes de seguir"]
+
+
+_COP = re.compile(r"(?<![\d$])(\d{1,3}(?:\.\d{3})+)\s*(?:COP|cop|pesos)\b|\bCOP\s*\$?\s?(\d{1,3}(?:\.\d{3})+)")
+
+
+def formato_pesos(texto: str) -> str:
+    """Un solo formato para los valores: "$28.332" (no "28.332 COP" ni "COP 28.332")."""
+    return _COP.sub(lambda m: "$" + (m.group(1) or m.group(2)), texto)

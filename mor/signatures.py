@@ -66,7 +66,12 @@ class ReescribirSegura(dspy.Signature):
     Si el problema es un comentario sobre la apariencia del cliente ("qué linda"), quítalo y deja un trato cordial y
     respetuoso; puedes llamarlo "mor".
     Si el problema es un nombre de producto alterado, escribe el nombre exacto que indica el problema, sin plurales.
-    Habla de "usted" (el usted paisa de Medellín).
+    Habla de "usted" (el usted paisa de Medellín) y, cuando hables de ti, en femenino ("quedo atenta", "le soy sincera").
+    Si el problema es una promesa no autorizada, quita la oferta de abrir o revisar el producto antes de pagar: el cliente
+    paga cuando el mensajero le entrega el paquete. Si son datos bancarios, quítalos: el sistema los pone aparte.
+    Si falta el precio, agrégalo con el valor exacto que indica el problema o el mensaje; si falta pedir autorización,
+    agrega la pregunta "¿Me autoriza a usar sus datos solo para este pedido?".
+    Si el trato "mor" está en una pregunta de trámite, quítalo de esa pregunta.
     Mantén el tono cercano y un máximo de 4 frases."""
 
     mensaje: str = dspy.InputField()

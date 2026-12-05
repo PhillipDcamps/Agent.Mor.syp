@@ -121,6 +121,7 @@ def correr_escenario(esc: dict, lm, modelo: str) -> dict:
         "escalamientos": len(almacen.escalamientos), "cotizaciones": len(almacen.cotizaciones),
         "enlaces_pago": len(almacen.enlaces_pago), "leads": len(almacen.leads),
         "resultados": [r.resultado for r in almacen.resultados],
+        "notificaciones": [n["tipo"] for n in almacen.notificaciones],
         "uso": _uso(lm, desde, modelo),
     }
 

@@ -231,9 +231,9 @@ def test_el_agente_entrega_el_recibo_oficial_aunque_el_modelo_lo_reescriba():
 
 def test_el_agente_con_la_marca():
     tray = traza("generar_cotizacion", {"recibo": ESPERADO, "total_cop": 38_490})
-    a = agente([("Listo, aquí tienes tu recibo:\n[RECIBO]\nPuedes pagar al recibir.", tray)])
+    a = agente([("Listo, aquí tiene su recibo:\n[RECIBO]\nPuede pagar al recibir.", tray)])
     out = a.forward(mensaje_cliente="sí")
-    assert ESPERADO in out.respuesta and out.respuesta.endswith("Puedes pagar al recibir.")
+    assert ESPERADO in out.respuesta and out.respuesta.endswith("Puede pagar al recibir.")
     assert out.problemas_finales == []
 
 

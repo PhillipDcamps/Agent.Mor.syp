@@ -50,7 +50,8 @@ def cop(valor: int) -> str:
 def normalizar_metodo(texto: Optional[str]) -> str:
     """'Efectivo', 'tarjeta de crédito', 'transferencia bancaria'... -> efectivo | transferencia | tarjeta."""
     t = normalizar(texto or "")
-    # Contraentrega: se paga en efectivo al recibir, después de revisar el producto (decisión del PO, 2026-11-29).
+    # Contraentrega: se paga en efectivo cuando el mensajero entrega el paquete (decisiones del PO, 2026-11-29 y
+    # 2026-12-01: muchos productos vienen sellados, así que no se ofrece abrirlos ni revisarlos antes de pagar).
     if "efectivo" in t or "contraentrega" in t.replace(" ", "") or "al recibir" in t:
         return "efectivo"
     if "transfer" in t:
@@ -240,3 +241,18 @@ def integrar_recibo(texto: str, recibo: str, mensaje_seguro: bool = False) -> st
         cola = texto[fin:].strip()
         return texto[:i].rstrip() + ("\n\n" if texto[:i].strip() else "") + recibo + (f"\n\n{cola}" if cola else "")
     return texto.rstrip() + "\n\n" + recibo
+
+
+_FRASES = re.compile(r"[^.!?\n]*[.!?]?")
+
+
+def integrar_pago(texto: str, recibo: str, instrucciones: str) -> str:
+    """v0.2.1: pone los datos de las cuentas para transferencia justo debajo del recibo. Lo que el modelo haya escrito
+    sobre un "enlace de pago" se quita: con transferencia no hay enlace (decisión del PO, 2026-12-01)."""
+    if not instrucciones or instrucciones in texto:
+        return texto
+    i = texto.find(recibo) if recibo else -1
+    antes, despues = (texto[:i + len(recibo)], texto[i + len(recibo):]) if i >= 0 else (texto.rstrip(), "")
+    despues = "".join(f for f in _FRASES.findall(despues) if "enlace" not in normalizar(f))
+    despues = re.sub(r"\n{3,}", "\n\n", despues).strip()
+    return antes.rstrip() + "\n\n" + instrucciones + (f"\n\n{despues}" if despues else "")

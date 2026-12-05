@@ -1,4 +1,4 @@
-# Versiones con las que se corrieron las 380 pruebas (2026-11-28).
+# Versiones con las que se corrieron las 349 pruebas (2026-11-28).
 # OJO: dspy 3.5 quitó un método interno que usa ReActRobusto (mor/agent.py); con dspy 3.1 a 3.3 falta dspy.clients.errors.
 dspy==3.4.0
 litellm==1.82.6
@@ -6,3 +6,7 @@ pydantic==2.13.5
 openpyxl==3.1.5
 python-dotenv==1.2.3
 pytest==9.1.1
+# API web para n8n (api.py) · probadas el 2026-12-05
+fastapi==0.165.2
+uvicorn==0.55.0
+httpx==0.29.0

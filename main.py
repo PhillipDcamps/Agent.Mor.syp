@@ -8,15 +8,12 @@ Sin --demo, las distancias se calculan con OpenStreetMap: hace falta internet y 
 de despacho (python -m mor.tienda_admin despacho ...).
 """
 import argparse
-import tempfile
-from pathlib import Path
 
 import dspy
 
 from mor import data
 from mor.agent import MorAgent, configurar_lm
-from mor.catalogo import Catalogo
-from mor.ubicacion import ServicioDistancia
+from mor.demo import crear_almacen_demo
 
 
 def main() -> None:
@@ -26,17 +23,8 @@ def main() -> None:
     args = ap.parse_args()
 
     configurar_lm()
-    almacen = data.Almacen()
+    almacen = crear_almacen_demo() if args.demo else data.Almacen()
     if args.demo:
-        almacen.catalogo = Catalogo(Path(tempfile.mkdtemp()) / "demo.db", set(data.TIENDAS), data.PRODUCTOS_FIJOS, data.PREFIJOS_PRODUCTO)
-        almacen.catalogo.cargar_json(Path(__file__).parent / "evaluacion" / "catalogo_demo.json")
-        from evaluacion.osm_falso import OSMFalso
-        almacen.ubicacion = ServicioDistancia(Path(tempfile.mkdtemp()) / "ubicacion_demo.db", http=OSMFalso(),
-                                              espera=lambda s: None, tiendas_validas=set(data.TIENDAS))
-        almacen.ubicacion.guardar_punto_tienda("seda_pecado", "Calle 50 # 70-10", "Medellín", "Laureles", usuario="demo")
-        from mor.distribuidores import RegistroDistribuidores
-        almacen.distribuidores = RegistroDistribuidores(Path(tempfile.mkdtemp()) / "distribuidores_demo.db")
-        almacen.distribuidores.agregar("Marcela Ríos", municipio="Envigado", usuario="demo", distribuidor_id="DIS-001")
         print("(demostración: 3 productos, mapa simulado que despacha desde Laureles y el distribuidor DIS-001)")
     mor = MorAgent(almacen=almacen, cliente_id="cliente-consola", canal="consola")
     print("Mor lista. Escribe 'salir' para terminar.\n")

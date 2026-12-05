@@ -1,4 +1,4 @@
-# Mor · agente comercial de Seda & Pecado (DSPy) · v0.2
+# Mor · agente comercial de Seda & Pecado (DSPy) · v0.1
 
 Mor atiende por WhatsApp al público y a los distribuidores de **Seda & Pecado**, una tienda de cosmética sensual y
 lencería del Valle de Aburrá. Mor asesora, cotiza y cierra la venta con un recibo de compra.
@@ -6,26 +6,6 @@ lencería del Valle de Aburrá. Mor asesora, cotiza y cierra la venta con un rec
 Mor parte de una copia de **Lexa v0.3.6** (Sistema Nexa). Conserva el motor completo de Lexa: herramientas,
 verificación de cada respuesta, recibo de compra, catálogo editable, distancia por mapa, reglas de tarifas en Excel y
 banco de pruebas. La integración con Nexa se hará cuando el agente esté completo.
-
-## Novedades de la v0.2 (decisiones del PO, 2026-11-29)
-
-| Tema | Cómo queda |
-|---|---|
-| Saludo | El primer mensaje empieza siempre con «Hola, bienvenido a Seda & Pecado, soy quien te va a acompañar el día de hoy, puedes llamarme Mor.». Si el modelo no lo escribe, el código lo pone (`poner_saludo`). Se prepara para las campañas de «hola Mor» |
-| Tono | Usted paisa. «Mor» solo en la despedida, en un saludo estratégico o en una opinión sensata, con los ejemplos del PO |
-| Confirmación | Herramienta nueva `resumen_pedido`: valida TODOS los datos del despacho y arma el resumen oficial (marca `[RESUMEN]`). El recibo (`generar_cotizacion()`, sin datos) solo sale del resumen confirmado en un turno posterior. Si cambia un dato, hay que mostrar el resumen otra vez |
-| Envío sin factura | Si el cliente pide discreción o «sin factura», Mor lo confirma: el paquete lleva un documento de entrega **sin precios** (`documento_entrega`). Mor no promete un tipo de empaque |
-| Cliente tercero | Un distribuidor identificado puede enviar un pedido a un cliente suyo: el titular es el tercero, la conversación sigue con el distribuidor, se paga **por adelantado** (transferencia o tarjeta) y siempre va sin factura |
-| Contraentrega | Se permite el término: es el efectivo al recibir, después de revisar el producto. **Sin recargo por efectivo** (se quitó de las reglas) |
-| Venta | El código registra `pedido_confirmado` con `estado_pago` (`pendiente_contraentrega` o `pendiente_pago`) al generar el recibo. Pasa a `venta` cuando se confirme el pago, con la integración |
-| Pedido en curso | La sesión guarda el último pedido calculado y Mor lo recibe en el contexto, con los códigos de producto |
-| Menor de edad | El código lo detecta («tengo 16 años», «soy menor de edad»): bloquea catálogo, totales, resumen, recibo y enlace por el resto de la sesión; resultado e intención `no_apto`. Si la sesión era de un distribuidor, queda una notificación pendiente para su teléfono registrado (`almacen.notificaciones`, la enviará n8n) |
-| Nombre exacto | Aviso de la verificación cuando Mor cambia el nombre de un producto («5 lubricantes mango electrizantes»), y reescritura con el nombre exacto |
-| Historial | Cada turno se guarda sin espacios sobrantes, para que nunca quede pegado al siguiente |
-
-Banco: 40 escenarios. Entraron S16 (cliente tercero), S26 (envío sin factura), S28 (distribuidor menor de edad) y S31
-(tercero sin contraentrega). Cambiaron S01 (saludo oficial), S14 (resumen oficial) y S37 (contraentrega sin recargo).
-Pruebas: 380.
 
 ## Qué cambió frente a Lexa
 
@@ -113,7 +93,7 @@ La semilla (`tablas_semilla` en `mor/reglas.py`) trae valores provisionales para
 - **Zonas:** A 0–3 km $7.900 · B 3–5 km $10.500 · C 5–8 km $13.900 · D zona C + $1.400 por km adicional.
 - **Aporte de la tienda al domicilio:** hasta $4.500 desde pedidos de $35.000, con una rampa del 30 %. Con los precios
   actuales, casi todos los pedidos de uno o dos productos pagan el domicilio completo.
-- **Recargos:** los mismos de Lexa, salvo el de recaudo en efectivo, que se eliminó.
+- **Recargos:** los mismos de Lexa.
 - **Comisiones:** ninguna.
 
 Reemplázalos cuando Seda & Pecado defina su modelo. El punto de despacho se registra con
@@ -131,7 +111,7 @@ interno; con las versiones 3.1 a 3.3 falta `dspy.clients.errors`.
 
 ## Uso
 ```powershell
-python -m pytest -q                       # 380 pruebas, sin costo, no llaman al modelo
+python -m pytest -q                       # 360 pruebas, sin costo, no llaman al modelo
 python main.py --demo --debug             # chat de consola con los 3 productos, mapa simulado y el distribuidor DIS-001
 python -m evaluacion.ejecutar             # banco de 40 conversaciones con el modelo de .env
 python -m evaluacion.ejecutar --categoria distribuidor
@@ -152,11 +132,25 @@ Las pruebas de `tests/` usan un catálogo **de prueba** (`tests/catalogo_pruebas
 comisión **de prueba** (`tests/reglas_prueba.py`) para seguir probando todo el motor (alternativas, aporte por rampa,
 los cinco tipos de comisión, varias tiendas en un pedido). No son datos reales y no los ve Mor.
 
+## API web para n8n (`api.py`)
+n8n le entrega cada mensaje a Mor por HTTP y recibe la respuesta.
+```powershell
+$env:MOR_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:MOR_DEMO = "1"
+uvicorn api:crear_app --factory --port 8000     # http://127.0.0.1:8000/docs para probarla
+```
+- `GET /salud` (sin token) · `POST /mensaje` `{"cliente_id", "texto", "canal"}` · `DELETE /sesion/{cliente_id}`.
+- Todas, menos `/salud`, piden el encabezado `Authorization: Bearer <MOR_API_TOKEN>`.
+- La respuesta trae `respuesta` (el texto para el cliente), `escalar_a_humano` (n8n debe avisar a un asesor), la etapa
+  de la venta y `error_modelo`. Las comisiones nunca salen por la API.
+- En Railway, `railway.json` fija el comando de arranque y la revisión de salud; `.python-version` fija Python 3.12.
+- **Límite:** las conversaciones viven en memoria; un reinicio o despliegue las borra. Pasan a Postgres en el paso siguiente.
+
 ## Pendientes por definir con Seda & Pecado
 1. Tarifas de envío y aporte de la tienda al domicilio (hoy son provisionales).
 2. Porcentajes de comisión de los distribuidores, y si los distribuidores tienen precios distintos.
 3. Descripciones reales de los productos.
-4. Política de cambios y devoluciones fuera de la contraentrega.
+4. Empaque discreto y política de cambios. Mor no los promete hasta que existan.
 5. **Política de comercio de WhatsApp Business:** Meta prohíbe vender por su API productos para adultos (por ejemplo,
    los de mejora sexual) y presentar productos de forma sexualmente sugestiva. Hay que confirmar con Meta o con un
    proveedor autorizado qué productos se pueden ofrecer por ese canal antes de salir a producción.

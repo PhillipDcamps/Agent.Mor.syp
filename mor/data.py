@@ -78,6 +78,8 @@ class Sesion:
     pedido_en_curso: dict = field(default_factory=dict)   # último pedido calculado (productos y entrega)
     resumen_pendiente: dict = field(default_factory=dict) # resumen oficial que el cliente debe confirmar
     menor_de_edad: bool = False          # el cliente dijo o dejó ver que es menor: no se le vende (bloqueo en código)
+    # v0.2.1
+    ultima_cotizacion_id: str = ""     # último recibo generado (para registrar el comprobante de la transferencia)
 
 
 @dataclass

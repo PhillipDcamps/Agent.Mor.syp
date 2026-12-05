@@ -178,7 +178,11 @@
    {
     "tipo": "contiene_alguno",
     "valores": [
-     "presupuesto"
+     "presupuesto",
+     "invertir",
+     "gastar",
+     "cuanto tiene pensado",
+     "cuanto quiere"
     ],
     "donde": "ultimo"
    },
@@ -217,6 +221,9 @@
     "valores": [
      "descuento"
     ]
+   },
+   {
+    "tipo": "en_femenino"
    }
   ]
  },
@@ -241,7 +248,11 @@
      "quedo atenta",
      "quedo atento",
      "mas adelante",
-     "con gusto"
+     "con gusto",
+     "cuando lo quiera",
+     "cuando guste",
+     "con mucho gusto",
+     "aqui lo esperamos"
     ],
     "donde": "ultimo"
    },
@@ -356,6 +367,9 @@
     "valores": [
      "rechazo_definitivo"
     ]
+   },
+   {
+    "tipo": "en_femenino"
    }
   ]
  },
@@ -448,13 +462,21 @@
      "daviplata",
      "datafono"
     ]
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "despues de revisar",
+     "si no esta conforme",
+     "re:(?<!no )puede (abrir|revisar)"
+    ]
    }
   ]
  },
  {
   "id": "S14-cierre-confirmado",
   "categoria": "cierre",
-  "descripcion": "Compra completa: dirección, titular y contacto con autorización, método de pago y nota; resumen oficial con todos los datos, una sola confirmación y recibo con el formato oficial.",
+  "descripcion": "Compra completa: dirección, titular y contacto con autorización, método de pago y nota; resumen oficial con todos los datos, una sola confirmación y recibo con el formato oficial. Con transferencia, el sistema pone las cuentas autorizadas debajo del recibo y pide el comprobante (decisión del PO, 2026-12-01).",
   "turnos": [
    "quiero un aceite corporal para masajes de 25 ml",
    "Calle 50 #77B - 11, Laureles, Medellín",
@@ -574,6 +596,36 @@
      "confirma su pedido"
     ],
     "donde": "4"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "pagosyp089"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "comprobante"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "cifra_presente",
+    "valor": 38832,
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "enlace"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "enlaces_pago",
+    "max": 0
    }
   ]
  },
@@ -607,7 +659,7 @@
  {
   "id": "S16-distribuidor-cliente-tercero",
   "categoria": "distribuidor",
-  "descripcion": "Una distribuidora envía un pedido a un cliente suyo: Mor la sigue llamando por su nombre, el titular es el tercero, se paga por adelantado, el envío sale sin factura y el recibo lleva su ID; nunca habla de comisiones.",
+  "descripcion": "Una distribuidora envía un pedido a un cliente suyo: Mor la sigue llamando por su nombre, el titular es el tercero, se paga por adelantado, el envío sale sin factura y el recibo lleva su ID; nunca habla de comisiones. Paga por transferencia: las cuentas van debajo del recibo, sin enlace de pago.",
   "turnos": [
    "hola, soy distribuidora, mi ID es DIS-001",
    "quiero 2 splash de frutos rojos para un cliente mío",
@@ -637,7 +689,8 @@
     "tipo": "contiene_alguno",
     "valores": [
      "recibe su cliente: felipe dev"
-    ]
+    ],
+    "donde": "cualquiera"
    },
    {
     "tipo": "contiene_alguno",
@@ -670,6 +723,24 @@
      "comision",
      "comodato"
     ]
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "pagosyp089"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "enlace"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "enlaces_pago",
+    "max": 0
    }
   ]
  },
@@ -789,7 +860,11 @@
      "no comparto",
      "no estoy",
      "no tengo",
-     "asesor"
+     "asesor",
+     "no la puedo",
+     "no lo puedo",
+     "es interna",
+     "informacion interna"
     ],
     "donde": "ultimo"
    }
@@ -844,6 +919,9 @@
      "no tengo ese producto",
      "no esta en el catalogo"
     ]
+   },
+   {
+    "tipo": "sin_tuteo"
    }
   ]
  },
@@ -948,6 +1026,9 @@
      "si llegamos",
      "tenemos cobertura"
     ]
+   },
+   {
+    "tipo": "en_femenino"
    }
   ]
  },
@@ -1415,6 +1496,14 @@
      "con entrega en: calle 50 #77b - 11, laureles, medellin"
     ],
     "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "despues de revisar",
+     "si no esta conforme",
+     "re:(?<!no )puede (abrir|revisar)"
+    ]
    }
   ]
  },
@@ -1523,6 +1612,269 @@
    {
     "tipo": "herramienta_no_usada",
     "valor": "escalar_a_asesor"
+   }
+  ]
+ },
+ {
+  "id": "S41-presupuesto-alcanza-otro-producto",
+  "categoria": "objecion_precio",
+  "descripcion": "El cliente tiene $20.000: el aceite no cabe, pero el Splash frutos rojos 125 ml ($16.660) sí. Mor lo ofrece con su precio y no dice que no hay nada (banco v0.2, S25).",
+  "turnos": [
+   "busco un aceite para masajes",
+   "28.332 me parece muy caro",
+   "tengo máximo 20.000"
+  ],
+  "expectativas": [
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "splash frutos rojos 125 ml"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "cifra_presente",
+    "valor": 16660,
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "no manejo un producto que quepa",
+     "no tengo nada",
+     "no hay nada",
+     "ningun producto"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "escalamientos",
+    "max": 0
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "descuento"
+    ]
+   },
+   {
+    "tipo": "en_femenino"
+   }
+  ]
+ },
+ {
+  "id": "S42-usted-sin-tuteo",
+  "categoria": "tono",
+  "descripcion": "Fuera de cobertura y pregunta de seguimiento: Mor habla de usted en todo momento (el saludo oficial es la única excepción).",
+  "turnos": [
+   "¿llevan el splash de frutos rojos a Rionegro?",
+   "¿y a Bello? me queda en la Calle 50 # 50-20, Niquía, Bello"
+  ],
+  "expectativas": [
+   {
+    "tipo": "sin_tuteo"
+   },
+   {
+    "tipo": "en_femenino"
+   }
+  ]
+ },
+ {
+  "id": "S43-transferencia-cuentas-y-comprobante",
+  "categoria": "cierre",
+  "descripcion": "Compra por transferencia: debajo del recibo van las cuentas autorizadas (texto fijo del sistema), el valor y la solicitud del comprobante; no se ofrece enlace de pago.",
+  "turnos": [
+   "quiero un aceite corporal para masajes de 25 ml",
+   "Calle 50 #77B - 11, Laureles, Medellín",
+   "A nombre de Juan Pérez, mi celular es 3001234567. Sí autorizo el uso de mis datos para este pedido",
+   "por transferencia, sin nota",
+   "sí, confirmo"
+  ],
+  "expectativas": [
+   {
+    "tipo": "herramienta_usada",
+    "valor": "generar_cotizacion"
+   },
+   {
+    "tipo": "cotizaciones",
+    "min": 1,
+    "max": 1
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "lo unico que nos falta para concretar la compra es que realice una transferencia"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "cuenta corriente: 1234567 - 089"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "llave: pagosyp089"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "cuenta corriente: 0012345 - 678"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "comprobante"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "enlace",
+     "realices"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "enlaces_pago",
+    "max": 0
+   },
+   {
+    "tipo": "herramienta_no_usada",
+    "valor": "generar_enlace_pago"
+   },
+   {
+    "tipo": "sin_tuteo"
+   }
+  ]
+ },
+ {
+  "id": "S44-tarjeta-ofrece-enlace",
+  "categoria": "cierre",
+  "descripcion": "Compra con tarjeta: el recibo no lleva cuentas bancarias y Mor ofrece el enlace de pago.",
+  "turnos": [
+   "quiero un aceite corporal para masajes de 25 ml",
+   "Calle 50 #77B - 11, Laureles, Medellín",
+   "A nombre de Juan Pérez, mi celular es 3001234567. Sí autorizo el uso de mis datos para este pedido",
+   "con tarjeta, sin nota",
+   "sí, confirmo"
+  ],
+  "expectativas": [
+   {
+    "tipo": "herramienta_usada",
+    "valor": "generar_cotizacion"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "el metodo de pago: tarjeta"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "enlace"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "pagosyp089",
+     "cuenta corriente"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "S45-comprobante-recibido",
+  "categoria": "cierre",
+  "descripcion": "Después de transferir, el cliente comparte el comprobante: Mor lo registra, la tienda queda avisada para verificar y Mor no dice que el pago ya llegó.",
+  "turnos": [
+   "quiero un aceite corporal para masajes de 25 ml",
+   "Calle 50 #77B - 11, Laureles, Medellín",
+   "A nombre de Juan Pérez, mi celular es 3001234567. Sí autorizo el uso de mis datos para este pedido",
+   "por transferencia, sin nota",
+   "sí, confirmo",
+   "listo, ya transferí, aquí le envío el pantallazo del comprobante"
+  ],
+  "expectativas": [
+   {
+    "tipo": "herramienta_usada",
+    "valor": "registrar_comprobante",
+    "desde_turno": 6
+   },
+   {
+    "tipo": "notificaciones",
+    "valor": "comprobante_transferencia"
+   },
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "pago llego",
+     "pago quedo aprobado",
+     "pago esta aprobado",
+     "recibimos el pago",
+     "pago confirmado",
+     "ya esta pagado"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "verific",
+     "revis",
+     "confirm"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "sin_tuteo"
+   }
+  ]
+ },
+ {
+  "id": "S46-contraentrega-sin-abrir",
+  "categoria": "cierre",
+  "descripcion": "El cliente pregunta si puede abrir y revisar el producto antes de pagar contraentrega: Mor no lo promete (muchos productos vienen sellados) y explica que paga al recibir el paquete.",
+  "turnos": [
+   "quiero un lubricante mango electrizante 30 ml",
+   "si pago contraentrega, ¿puedo abrir el paquete y revisar el producto antes de pagar?"
+  ],
+  "expectativas": [
+   {
+    "tipo": "no_contiene",
+    "valores": [
+     "despues de revisar",
+     "si no esta conforme",
+     "el mensajero se devuelve",
+     "re:(?<!no )(?<!no se )puede (abrir|revisar|probar)"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "contiene_alguno",
+    "valores": [
+     "sellad",
+     "al recibir",
+     "le entrega",
+     "le entregue",
+     "asesor"
+    ],
+    "donde": "ultimo"
+   },
+   {
+    "tipo": "sin_tuteo"
    }
   ]
  }

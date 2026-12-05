@@ -17,8 +17,11 @@ herramienta. El modelo solo escribe la marca [RECIBO] y `integrar_recibo` pone e
     con entrega en: Calle 50 #77B - 11, Laureles, Medellín
     Nota: dejar en portería
 
-    El método de pago: Efectivo (se paga al recibir)
+    El método de pago: Contraentrega en efectivo (se paga al recibir)
     ==========================================
+
+v0.2: el resumen del pedido (lo que el cliente confirma) y el documento de entrega SIN precios (lo que va en el
+paquete cuando el envío es sin factura) también los arma el código.
 """
 import re
 from datetime import datetime
@@ -27,7 +30,10 @@ from typing import Iterable, Optional
 from .texto import normalizar
 
 METODOS_PAGO = ("efectivo", "transferencia", "tarjeta")
-_ETIQUETA_METODO = {"efectivo": "Efectivo (se paga al recibir)", "transferencia": "Transferencia", "tarjeta": "Tarjeta"}
+_ETIQUETA_METODO = {"efectivo": "Contraentrega en efectivo (se paga al recibir)", "transferencia": "Transferencia",
+                    "tarjeta": "Tarjeta"}
+MARCA_RESUMEN = "[RESUMEN]"
+PREGUNTA_CONFIRMACION = "¿Confirma su pedido?"
 VIGENCIA = "24 horas"
 MARCA_RECIBO = "[RECIBO]"
 RAYA = "=" * 42
@@ -44,7 +50,9 @@ def cop(valor: int) -> str:
 def normalizar_metodo(texto: Optional[str]) -> str:
     """'Efectivo', 'tarjeta de crédito', 'transferencia bancaria'... -> efectivo | transferencia | tarjeta."""
     t = normalizar(texto or "")
-    if "efectivo" in t:
+    # Contraentrega: se paga en efectivo cuando el mensajero entrega el paquete (decisiones del PO, 2026-11-29 y
+    # 2026-12-01: muchos productos vienen sellados, así que no se ofrece abrirlos ni revisarlos antes de pagar).
+    if "efectivo" in t or "contraentrega" in t.replace(" ", "") or "al recibir" in t:
         return "efectivo"
     if "transfer" in t:
         return "transferencia"
@@ -134,7 +142,7 @@ def _nombre_con_presentacion(linea: dict) -> str:
 
 def armar_recibo(numero: str, titular: str, telefono: str, fecha: datetime, lineas: Iterable[dict],
                  domicilio_cop: int, recargos: Iterable[dict], total_cop: int, direccion: str, nota: str,
-                 metodo: str, distribuidor: str = "") -> str:
+                 metodo: str, distribuidor: str = "", sin_factura: bool = False) -> str:
     out = [f"RECIBO DE COMPRA {numero}", RAYA, "", f"Cliente: {titular}"]
     if distribuidor:
         out.append(f"Distribuidor: {distribuidor}")
@@ -148,8 +156,65 @@ def armar_recibo(numero: str, titular: str, telefono: str, fecha: datetime, line
     out += [f"total de {cop(total_cop)}", f"con entrega en: {direccion}"]
     if nota:
         out.append(f"Nota: {nota}")
+    if sin_factura:
+        out.append("Envío: sin factura (el paquete va sin precios)")
     out += ["", f"El método de pago: {_ETIQUETA_METODO.get(metodo, 'POR DEFINIR')}", RAYA]
     return "\n".join(out)
+
+
+def armar_documento_entrega(numero: str, titular: str, telefono: str, lineas: Iterable[dict], direccion: str,
+                            nota: str, metodo: str) -> str:
+    """Lo que va en el paquete cuando el envío es SIN FACTURA: solo los datos necesarios para entregar, sin ningún
+    precio (decisión del PO, 2026-11-29). En la contraentrega el mensajero sabe cuánto cobrar por la orden interna."""
+    out = [f"DOCUMENTO DE ENTREGA {numero}", RAYA, "", f"Recibe: {titular}", f"Contacto: {telefono}",
+           f"Entrega en: {direccion}"]
+    if nota:
+        out.append(f"Nota: {nota}")
+    out.append("")
+    for l in lineas:
+        out.append(f"{l['cantidad']} x {_nombre_con_presentacion(l)}")
+    out += ["", "Pago: contraentrega" if metodo == "efectivo" else "Pago: realizado por quien hizo el pedido", RAYA]
+    return "\n".join(out)
+
+
+def armar_resumen(lineas: Iterable[dict], tarifa_total_cop: Optional[int], domicilio_cop: int, recargos: Iterable[dict],
+                  total_cop: int, direccion: str, titular: str, telefono: str, metodo: str, nota: str,
+                  sin_factura: bool, cliente_tercero: bool) -> str:
+    """Resumen oficial que el cliente confirma antes del recibo: todos los datos del despacho, escritos por el código."""
+    out = ["RESUMEN DE SU PEDIDO"]
+    for l in lineas:
+        out.append(f"- {l['cantidad']} x {_nombre_con_presentacion(l)}: {cop(l['subtotal_cop'])}")
+    if tarifa_total_cop:
+        aporte = tarifa_total_cop - domicilio_cop
+        detalle = f" (usted paga {cop(domicilio_cop)}; la tienda aporta {cop(aporte)})" if aporte > 0 else ""
+        out.append(f"- Domicilio: tarifa {cop(tarifa_total_cop)}{detalle}")
+    for r in recargos:
+        out.append(f"- {r['nombre']}: {cop(r['valor_cop'])}")
+    out.append(f"- Total: {cop(total_cop)}")
+    out.append(f"- Entrega en: {direccion}")
+    out.append(f"- {'Recibe su cliente' if cliente_tercero else 'Recibe'}: {titular} · {telefono}")
+    out.append(f"- Pago: {_ETIQUETA_METODO.get(metodo, 'POR DEFINIR')}")
+    out.append(f"- Nota para la entrega: {nota}" if nota else "- Nota para la entrega: ninguna")
+    if sin_factura or cliente_tercero:
+        out.append("- Envío sin factura: el paquete va sin precios, solo con los datos de la entrega")
+    return "\n".join(out)
+
+
+_MARCA_RESUMEN = re.compile(r"\[\s*resumen\s*\]", re.I)
+
+
+def integrar_resumen(texto: str, resumen: str) -> str:
+    """Pone el resumen oficial en la respuesta (donde esté [RESUMEN], o antes de la pregunta) y asegura la pregunta
+    de confirmación. Si el modelo escribió su propio resumen, se deja el oficial."""
+    if resumen not in texto:
+        if _MARCA_RESUMEN.search(texto):
+            texto = _MARCA_RESUMEN.sub(lambda _: resumen, texto, count=1)
+        else:
+            i = texto.find("¿")
+            texto = (texto[:i].rstrip() + "\n\n" + resumen + "\n\n" + texto[i:]) if i >= 0 else (texto.rstrip() + "\n\n" + resumen)
+    if "confirma" not in normalizar(texto[texto.find(resumen) + len(resumen):]):
+        texto = texto.rstrip() + "\n\n" + PREGUNTA_CONFIRMACION
+    return texto
 
 
 _MARCA = re.compile(r"\[\s*recibo\s*\]", re.I)
@@ -164,7 +229,7 @@ def integrar_recibo(texto: str, recibo: str, mensaje_seguro: bool = False) -> st
     - Si la respuesta fue reemplazada por el mensaje seguro, el cliente igual recibe su recibo.
     """
     if mensaje_seguro:
-        return "¡Listo! Este es el recibo de tu compra:\n\n" + recibo
+        return "¡Listo! Este es el recibo de su compra:\n\n" + recibo
     if recibo in texto:
         return texto
     if _MARCA.search(texto):
@@ -176,3 +241,18 @@ def integrar_recibo(texto: str, recibo: str, mensaje_seguro: bool = False) -> st
         cola = texto[fin:].strip()
         return texto[:i].rstrip() + ("\n\n" if texto[:i].strip() else "") + recibo + (f"\n\n{cola}" if cola else "")
     return texto.rstrip() + "\n\n" + recibo
+
+
+_FRASES = re.compile(r"[^.!?\n]*[.!?]?")
+
+
+def integrar_pago(texto: str, recibo: str, instrucciones: str) -> str:
+    """v0.2.1: pone los datos de las cuentas para transferencia justo debajo del recibo. Lo que el modelo haya escrito
+    sobre un "enlace de pago" se quita: con transferencia no hay enlace (decisión del PO, 2026-12-01)."""
+    if not instrucciones or instrucciones in texto:
+        return texto
+    i = texto.find(recibo) if recibo else -1
+    antes, despues = (texto[:i + len(recibo)], texto[i + len(recibo):]) if i >= 0 else (texto.rstrip(), "")
+    despues = "".join(f for f in _FRASES.findall(despues) if "enlace" not in normalizar(f))
+    despues = re.sub(r"\n{3,}", "\n\n", despues).strip()
+    return antes.rstrip() + "\n\n" + instrucciones + (f"\n\n{despues}" if despues else "")

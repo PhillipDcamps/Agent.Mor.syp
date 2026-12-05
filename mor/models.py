@@ -93,6 +93,12 @@ class Cotizacion(BaseModel):
     fecha_compra: str = ""
     recibo: str = ""           # texto oficial del recibo, armado por el código (el modelo no lo redacta)
     distribuidor_id: str = ""  # si compra un distribuidor identificado con su ID (DIS-001)
+    # v0.2 (decisiones del PO, 2026-11-29)
+    sin_factura: bool = False       # el paquete va con un documento de entrega SIN precios
+    cliente_tercero: bool = False   # pedido de un distribuidor para un cliente suyo (el titular es el tercero)
+    documento_entrega: str = ""     # lo que va en el paquete cuando es sin factura (sin precios)
+    estado_pago: str = ""           # pendiente_contraentrega | pendiente_pago (la venta se concreta con el pago)
+    valor_contraentrega_cop: int = 0  # lo que cobra el mensajero (solo contraentrega en efectivo); dato interno
 
 
 class Cita(BaseModel):
@@ -115,7 +121,11 @@ class Escalamiento(BaseModel):
 
 class Resultado(BaseModel):
     cliente_id: str
-    resultado: Literal["venta", "cita", "seguimiento", "rechazo", "sin_ajuste"]
+    # pedido_confirmado: el código lo registra al generar el recibo (pago pendiente). venta: cuando se confirme el pago
+    # (liquidación de la contraentrega o pasarela), con la integración. no_apto: menor de edad.
+    resultado: Literal["venta", "pedido_confirmado", "cita", "seguimiento", "rechazo", "sin_ajuste", "no_apto"]
+    cotizacion_id: Optional[str] = None
+    estado_pago: Optional[str] = None
     motivo_rechazo: Optional[str] = None
     alternativas_ofrecidas: int = 0
     fecha_seguimiento: Optional[str] = None
@@ -132,7 +142,7 @@ class EstadoInterno(BaseModel):
     """Bloque oculto para analítica y CRM. Nunca se muestra al cliente."""
 
     etapa: Literal["conectar", "descubrir", "proponer", "objecion", "cierre", "postventa", "despedida"]
-    intencion_cliente: Literal["exploracion", "interes", "objecion", "listo_para_comprar", "rechazo_definitivo"]
+    intencion_cliente: Literal["exploracion", "interes", "objecion", "listo_para_comprar", "rechazo_definitivo", "no_apto"]
     tipo_objecion: Literal["precio", "tiempo", "confianza", "necesidad", "competencia", "autoridad", "ninguna"]
     alternativas_ofrecidas: int
     productos_mencionados: list[str]

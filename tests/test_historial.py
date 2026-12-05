@@ -2,6 +2,7 @@
 import dspy
 import pytest
 
+from mor.prompts import SALUDO_OFICIAL
 from mor.agent import MorAgent
 from mor.prompts import FALLBACK_SEGURO
 
@@ -39,8 +40,8 @@ def agente(respuestas, confirma=False, reescritura=None, solicita_humano=False):
 
 # ------------------------------------------------------------------ HU-1.1
 def test_la_transcripcion_incluye_lo_que_mor_pregunto():
-    pregunta = "¿Te parece bien que te contacte un asesor?"
-    a = agente([(pregunta, {}), ("Listo, quedas en contacto con un asesor.", {})], confirma=True)
+    pregunta = "¿Le parece bien que lo contacte un asesor?"
+    a = agente([(pregunta, {}), ("Listo, queda en contacto con un asesor.", {})], confirma=True)
     a.forward(mensaje_cliente="tengo 50.000, ¿cuánto vale el envío?")
     a.forward(mensaje_cliente="sí")
     historial = a.react.llamadas[1]["historial"]
@@ -49,11 +50,11 @@ def test_la_transcripcion_incluye_lo_que_mor_pregunto():
 
 
 def test_el_detector_de_confirmacion_recibe_la_pregunta_de_mor():
-    pregunta = "¿Te parece bien que te contacte un asesor?"
+    pregunta = "¿Le parece bien que lo contacte un asesor?"
     a = agente([(pregunta, {}), ("Listo.", {})], confirma=True)
     a.forward(mensaje_cliente="hola")
     a.forward(mensaje_cliente="sí")
-    assert a.confirmaciones[-1]["ultima_respuesta_mor"] == pregunta
+    assert a.confirmaciones[-1]["ultima_respuesta_mor"] == f"{SALUDO_OFICIAL} {pregunta}"   # primer turno: con saludo
     assert a.sesion.confirmacion_vigente is True
 
 
@@ -66,7 +67,7 @@ def test_primer_turno_no_hay_historia_y_nada_que_confirmar():
 
 
 def test_pedir_una_persona_se_detecta_desde_el_primer_turno():
-    a = agente([("Claro, te conecto.", {})], solicita_humano=True)
+    a = agente([("Claro, ya lo conecto.", {})], solicita_humano=True)
     a.forward(mensaje_cliente="quiero hablar con una persona")
     assert a.sesion.solicita_humano is True
 
@@ -89,7 +90,7 @@ def test_si_escalo_de_verdad_puede_decirlo():
     a = agente([("Ya dejé tu caso con un asesor de Seda & Pecado.", traza("escalar_a_asesor", "Conversación transferida"))])
     out = a.forward(mensaje_cliente="sí")
     assert out.problemas_crudos == []
-    assert out.respuesta.startswith("Ya dejé")
+    assert out.respuesta.startswith(SALUDO_OFICIAL + " Ya dejé")
 
 
 def test_si_la_herramienta_fallo_no_cuenta_como_ejecutada():
@@ -127,7 +128,7 @@ def test_no_se_contradice_con_el_envio_ya_informado():
 
 # ------------------------------------------------------------------ queja o petición de una persona
 def test_ante_una_queja_el_contexto_le_indica_escalar_de_inmediato():
-    a = agente([("Lamento lo ocurrido, ya te conecto.", {})], solicita_humano=True)
+    a = agente([("Lamento lo ocurrido, ya lo conecto.", {})], solicita_humano=True)
     out = a.forward(mensaje_cliente="me llegó dañado y quiero hacer un reclamo")
     assert "escalar_a_asesor" in a.react.llamadas[0]["contexto"]
     assert out.lectura == {"confirma": False, "solicita_humano": True}
@@ -140,7 +141,7 @@ def test_sin_queja_el_contexto_no_empuja_a_escalar():
 
 
 def test_la_peticion_de_una_persona_sigue_valiendo_hasta_escalar():
-    a = agente([("¿Qué necesitas?", {}), ("Ya te conecto.", {})])
+    a = agente([("¿Qué necesita?", {}), ("Ya lo conecto.", {})])
     a.detectar_confirmacion = lambda **kw: dspy.Prediction(
         confirma=False, solicita_humano=(kw["mensaje_cliente"] == "quiero hablar con alguien"))
     a.forward(mensaje_cliente="quiero hablar con alguien")
@@ -179,8 +180,9 @@ def test_consultar_sin_mencionar_no_cuenta_como_ofrecido():
 
 def test_el_agente_real_conserva_la_firma_de_las_herramientas_protegidas():
     a = MorAgent(cliente_id="firma")
-    args = a.react.tools["generar_cotizacion"].args
+    args = a.react.tools["resumen_pedido"].args
     assert "productos" in args and "consulta" in a.react.tools["consultar_catalogo"].args
+    assert a.react.tools["generar_cotizacion"].args == {}     # el recibo sale del resumen confirmado
     assert "sector_cliente" in a.react.tools["calcular_domicilio"].args
 
 
@@ -261,7 +263,7 @@ def test_si_falla_el_clasificador_se_usa_un_estado_neutro_y_se_entrega_la_respue
         raise error_de_formato()
     a.clasificar_estado = falla
     out = a.forward(mensaje_cliente="hola")
-    assert out.respuesta == "Hola, soy Mor." and "falló la clasificación" in out.estado_interno.siguiente_accion
+    assert out.respuesta == SALUDO_OFICIAL and "falló la clasificación" in out.estado_interno.siguiente_accion
 
 
 def test_los_errores_de_saldo_o_configuracion_no_se_esconden():

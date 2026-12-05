@@ -21,8 +21,11 @@ from .config import SETTINGS
 from .cobros import calcular_cobro, calcular_domicilio_tienda, condiciones_por_fecha
 from .data import TIENDAS, POLITICA_PAGOS, Almacen, nuevo_id
 from .recibo import (
-    armar_recibo, direccion_literal, limpiar_nota, normalizar_metodo, validar_telefono, validar_titular,
+    armar_documento_entrega, armar_recibo, armar_resumen, direccion_literal, limpiar_nota, normalizar_metodo,
+    validar_telefono, validar_titular,
 )
+from .pagos import instrucciones_transferencia
+from .seguridad import MENSAJE_BLOQUEO, marcar_menor
 from .texto import normalizar as _normalizar
 from .models import (
     Cita, Consentimiento, Cotizacion, Escalamiento, ItemCotizacion, Lead,
@@ -90,6 +93,11 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
                 "No vuelvas a llamar esta herramienta hasta que él confirme."
             )
 
+    def _exigir_mayor_de_edad() -> None:
+        """Bloqueo en código (v0.2): si el cliente dijo que es menor de edad, nada de compra en toda la sesión."""
+        if sesion.menor_de_edad:
+            raise ValueError(MENSAJE_BLOQUEO)
+
     # ------------------------------------------------------------ conocimiento
     def _sin_interno(d: dict) -> dict:
         d.pop("grupo", None)  # etiqueta de organización de la tienda; el cliente no la necesita
@@ -118,7 +126,10 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
         y el presupuesto máximo en pesos. Devuelve id, nombre, tienda, beneficios, precio y
         condiciones. Cada producto puede traer `alternativas`: otras marcas o presentaciones que cubren la misma
         necesidad, con `ahorro_cop` (cuánto se ahorra el cliente) o `mas_caro_cop`. Úsalas cuando el cliente objete
-        el precio. Si devuelve 'sin_coincidencias', no inventes: dilo y ofrece un asesor humano."""
+        el precio. Si el cliente dio un presupuesto, pásalo en `presupuesto_max`: si nada de lo que busca cabe pero otro
+        producto sí, llega en `otros_en_presupuesto`. Si devuelve 'sin_coincidencias', no inventes: dilo y ofrece un
+        asesor humano."""
+        _exigir_mayor_de_edad()
         palabras = [_normalizar(p) for p in consulta.split() if len(p) > 2]
         resultados = []
         for p in almacen.catalogo.productos():
@@ -138,6 +149,17 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
             if relevante:
                 resultados.append((3 * en_nombre + en_texto + bonus, p))
         resultados.sort(key=lambda t: -t[0])
+        if not resultados and presupuesto_max is not None:
+            # v0.2.1 (banco, S25): "tengo 20.000" no es "no hay nada": si otro producto cabe, se ofrece.
+            otros = [p for p in almacen.catalogo.productos() if p.perfil_ideal in ("ambos", tipo_cliente)
+                     and p.precio_cop is not None and p.precio_cop <= presupuesto_max]
+            if otros:
+                return [{"resultado": "sin_coincidencias_en_presupuesto",
+                         "mensaje": "Lo que busca no cabe en ese presupuesto, pero estos productos sí. Ofrécele UNO con su "
+                                    "nombre exacto y su precio, aclara que es otro producto y pregúntale si le interesa. "
+                                    "No digas que no hay nada en su presupuesto.",
+                         "otros_en_presupuesto": [{**_sin_interno(p.model_dump()), "tienda": TIENDAS[p.tienda_id].nombre}
+                                                  for p in sorted(otros, key=lambda x: x.precio_cop)[:3]]}]
         if not resultados:
             return [{"resultado": "sin_coincidencias",
                      "mensaje": "No hay productos que cumplan esos filtros (producto, presupuesto o tipo de cliente). "
@@ -203,11 +225,11 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
         return out
 
     def _condiciones_pago(condiciones: Optional[list[str]], metodo_pago: Optional[str]) -> list[str]:
-        """Pagar en efectivo al recibir activa el recargo de recaudo (si el valor supera el umbral de las reglas)."""
-        out = list(condiciones or [])
-        if metodo_pago and normalizar_metodo(metodo_pago) == "efectivo" and "recaudo_efectivo" not in out:
-            out.append("recaudo_efectivo")
-        return out
+        """Decisión del PO (2026-11-29): pagar contraentrega en efectivo NO cuesta más. Se quita cualquier
+        'recaudo_efectivo' que llegue; el resto de condiciones se mantiene."""
+        if metodo_pago:
+            normalizar_metodo(metodo_pago)  # valida el método
+        return [c for c in (condiciones or []) if c != "recaudo_efectivo"]
 
     def calcular_total(
         productos: list[ItemCotizacion], sector_cliente: Optional[str] = None,
@@ -217,11 +239,10 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
         """Calcula el total del pedido ANTES de comprar: subtotal de uno o varios productos, domicilio (si das la
         dirección o el barrio del cliente), recargos y total que paga el cliente. Úsala siempre que el
         cliente pida un total, y no sumes tú. Si no hay distancia verificada devuelve un error: no estimes.
-        `condiciones` solo con lo que el cliente haya dicho: lluvia, domingo_festivo (si dice que es festivo),
-        recaudo_efectivo (si pagará en efectivo al recibir) o segunda_parada. Si sabes cuándo se entrega, pasa
-        `fecha_hora_entrega` (AAAA-MM-DDTHH:MM) y el domingo y la hora pico se detectan solos. Si el cliente ya eligió
-        cómo pagará, pasa `metodo_pago` (efectivo, transferencia o tarjeta): el efectivo puede sumar un recargo y el
-        total debe incluirlo."""
+        `condiciones` solo con lo que el cliente haya dicho: lluvia, domingo_festivo (si dice que es festivo) o
+        segunda_parada. Si sabes cuándo se entrega, pasa `fecha_hora_entrega` (AAAA-MM-DDTHH:MM) y el domingo y la hora
+        pico se detectan solos. Pagar contraentrega en efectivo no tiene recargo."""
+        _exigir_mayor_de_edad()
         items = [i if isinstance(i, ItemCotizacion) else ItemCotizacion(**i) for i in productos]
         if not items:
             raise ValueError("Indica al menos un producto con su id y cantidad.")
@@ -232,6 +253,10 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
             raise ValueError(cobro.domicilio_pendiente)  # mismas reglas que calcular_domicilio: nada de estimar
         if cobro.domicilios:
             sesion.acciones_ejecutadas.add("calcular_domicilio")  # el cálculo verificó la cobertura de ese sector
+        # El pedido queda en la sesión: así Mor conserva los códigos de producto entre turnos (v0.2).
+        sesion.pedido_en_curso = {"productos": [{"producto_id": l["producto_id"], "nombre": l["nombre"],
+                                                 "cantidad": l["cantidad"]} for l in cobro.lineas],
+                                  "sector_cliente": sector_cliente or "", "condiciones": list(condiciones or [])}
         return cobro.vista_cliente()
 
     # ------------------------------------------------------------ datos personales
@@ -249,6 +274,7 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
     ) -> str:
         """Crea o actualiza el registro del cliente potencial en el CRM. Requiere que el cliente
         ya haya autorizado el tratamiento de sus datos."""
+        _exigir_mayor_de_edad()
         if not sesion.consentimiento:
             raise ValueError("Falta la autorización de tratamiento de datos. Pídela y usa registrar_consentimiento.")
         almacen.leads[cliente_id] = Lead(
@@ -256,62 +282,126 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
             necesidad=necesidad, productos_interes=productos_interes, etapa=etapa, notas=notas)
         return "Cliente potencial guardado."
 
-    # ------------------------------------------------------------ acciones [REQUIERE_CONFIRMACION]
-    def generar_cotizacion(
-        productos: list[ItemCotizacion], sector_cliente: Optional[str] = None,
-        condiciones: Optional[list[str]] = None, fecha_hora_entrega: Optional[str] = None,
-        direccion_entrega: Optional[str] = None, titular: Optional[str] = None,
-        telefono_contacto: Optional[str] = None, metodo_pago: Optional[str] = None, nota: Optional[str] = None,
-    ) -> dict:
-        """[REQUIERE_CONFIRMACION] Genera el RECIBO DE COMPRA con precios, domicilio y total oficiales. Datos obligatorios:
-        `productos` (id y cantidad), `direccion_entrega` (completa, tal como la escribió el cliente: calle o carrera con número, barrio y municipio),
-        `titular` (nombre completo de quien recibe), `telefono_contacto` y `metodo_pago` (efectivo, transferencia o
-        tarjeta). `nota` es opcional ("dejar en portería", "llamar al llegar"). El cliente ya debe haber autorizado el
-        tratamiento de sus datos. Si ya usaste `condiciones` o `fecha_hora_entrega` en calcular_total, pásalas igual.
-        Devuelve `recibo`: el texto oficial, que el sistema pone en tu respuesta donde escribas [RECIBO]."""
-        _exigir_confirmacion("generar el recibo de compra")
-        items = [i if isinstance(i, ItemCotizacion) else ItemCotizacion(**i) for i in productos]
+    # ------------------------------------------------------------ resumen y recibo
+    def _armar_pedido(datos: dict) -> dict:
+        """Valida TODOS los datos del despacho y calcula el cobro. Lo usan resumen_pedido y generar_cotizacion."""
+        items = [i if isinstance(i, ItemCotizacion) else ItemCotizacion(**i) for i in (datos.get("productos") or [])]
         if not items:
             raise ValueError("Indica al menos un producto con su id y cantidad.")
-        direccion = " ".join((direccion_entrega or "").split())
+        direccion = " ".join((datos.get("direccion_entrega") or "").split())
         if direccion:
             direccion = direccion_literal(direccion, sesion.mensajes_cliente)
-        faltan = [n for n, v in (("dirección de entrega completa", direccion), ("nombre completo del titular", titular),
-                                 ("teléfono de contacto", telefono_contacto), ("método de pago", metodo_pago)) if not v]
+        faltan = [n for n, v in (("dirección de entrega completa", direccion),
+                                 ("nombre completo de quien recibe", datos.get("titular")),
+                                 ("teléfono de contacto", datos.get("telefono_contacto")),
+                                 ("método de pago", datos.get("metodo_pago"))) if not v]
         if faltan:
-            raise ValueError("Faltan datos para el recibo: " + ", ".join(faltan) + ". Pídeselos al cliente (la nota es "
-                             "opcional) y vuelve a llamar esta herramienta cuando los tengas.")
-        titular_ok, telefono_ok = validar_titular(titular), validar_telefono(telefono_contacto)
-        metodo_ok, nota_ok = normalizar_metodo(metodo_pago), limpiar_nota(nota)
+            raise ValueError("Faltan datos para el despacho: " + ", ".join(faltan) + ". Pídeselos al cliente (la nota es "
+                             "opcional) y no pidas la confirmación hasta tenerlos todos.")
+        titular_ok, telefono_ok = validar_titular(datos.get("titular")), validar_telefono(datos.get("telefono_contacto"))
+        metodo_ok, nota_ok = normalizar_metodo(datos.get("metodo_pago")), limpiar_nota(datos.get("nota"))
+        tercero = bool(datos.get("cliente_tercero"))
+        if tercero and not sesion.distribuidor_id:
+            raise ValueError("Solo un distribuidor identificado puede enviar un pedido a un cliente suyo. Si la persona es "
+                             "distribuidora, pídele su ID y usa identificar_distribuidor.")
+        if tercero and metodo_ok == "efectivo":
+            raise ValueError("Los pedidos para un cliente del distribuidor se pagan por adelantado: transferencia o "
+                             "tarjeta. No hay contraentrega en estos envíos. Pregúntale cómo prefiere pagar.")
         if not sesion.consentimiento:
-            raise ValueError("Falta la autorización de tratamiento de datos (nombre y teléfono). Pídela, espera la "
-                             "respuesta y usa registrar_consentimiento.")
-        cobro = calcular_cobro(almacen.reglas.repo(), almacen.catalogo, items, sector_cliente or direccion,
-                               condiciones=_condiciones_pago(_condiciones(condiciones, fecha_hora_entrega), metodo_ok),
-                               resolver_km=_km_por_mapa)
+            raise ValueError("Falta la autorización de tratamiento de datos (nombre y teléfono de quien recibe). Pídela, "
+                             "espera la respuesta y usa registrar_consentimiento.")
+        condiciones = _condiciones_pago(_condiciones(datos.get("condiciones"), datos.get("fecha_hora_entrega")), metodo_ok)
+        cobro = calcular_cobro(almacen.reglas.repo(), almacen.catalogo, items, datos.get("sector_cliente") or direccion,
+                               condiciones=condiciones, resolver_km=_km_por_mapa)
         if cobro.total_cliente_cop is None:
             raise ValueError(cobro.domicilio_pendiente)
         if cobro.domicilios:
             sesion.acciones_ejecutadas.add("calcular_domicilio")
-        condiciones_prod = {almacen.catalogo.obtener(i.producto_id).condiciones for i in items
+        return {"items": items, "direccion": direccion, "titular": titular_ok, "telefono": telefono_ok,
+                "metodo": metodo_ok, "nota": nota_ok, "cobro": cobro, "cliente_tercero": tercero,
+                "sin_factura": bool(datos.get("sin_factura")) or tercero}
+
+    def resumen_pedido(
+        productos: list[ItemCotizacion], direccion_entrega: Optional[str] = None, titular: Optional[str] = None,
+        telefono_contacto: Optional[str] = None, metodo_pago: Optional[str] = None, nota: Optional[str] = None, sin_factura: bool = False, cliente_tercero: bool = False,
+        condiciones: Optional[list[str]] = None, fecha_hora_entrega: Optional[str] = None,
+        sector_cliente: Optional[str] = None,
+    ) -> dict:
+        """Arma el RESUMEN OFICIAL del pedido para que el cliente lo confirme. Úsala solo cuando tengas TODOS los datos
+        del despacho: productos (id y cantidad), `direccion_entrega` tal como la escribió el cliente, `titular` (nombre
+        completo de quien recibe), `telefono_contacto`, `metodo_pago` (efectivo contraentrega, transferencia o tarjeta)
+        y la nota si la dio. `sin_factura`: el cliente pidió discreción o que vaya sin factura (el paquete va sin
+        precios). `cliente_tercero`: un distribuidor identificado envía el pedido a un cliente suyo (el titular es ese
+        cliente; se paga por adelantado). En tu respuesta escribe una frase corta, la marca [RESUMEN] sola en una línea
+        y la pregunta "¿Confirma su pedido?". Si cambia cualquier dato, vuelve a llamarla."""
+        _exigir_mayor_de_edad()
+        datos = {"productos": [i.model_dump() if isinstance(i, ItemCotizacion) else dict(i) for i in productos],
+                 "direccion_entrega": direccion_entrega, "titular": titular, "telefono_contacto": telefono_contacto,
+                 "metodo_pago": metodo_pago, "nota": nota, "sin_factura": sin_factura, "cliente_tercero": cliente_tercero,
+                 "condiciones": condiciones, "fecha_hora_entrega": fecha_hora_entrega, "sector_cliente": sector_cliente}
+        ped = _armar_pedido(datos)
+        cobro = ped["cobro"]
+        recargos = [r for r in cobro.recargos if r["lo_paga"] == "cliente"]
+        texto = armar_resumen(cobro.lineas, cobro.domicilio_tarifa_total_cop if cobro.domicilios else None,
+                              cobro.domicilio_paga_cliente_cop, recargos, cobro.total_cliente_cop, ped["direccion"],
+                              ped["titular"], ped["telefono"], ped["metodo"], ped["nota"], ped["sin_factura"],
+                              ped["cliente_tercero"])
+        sesion.resumen_pendiente = {"datos": datos, "turno": sesion.turno, "texto": texto}
+        sesion.pedido_en_curso = {"productos": [{"producto_id": l["producto_id"], "nombre": l["nombre"],
+                                                 "cantidad": l["cantidad"]} for l in cobro.lineas],
+                                  "sector_cliente": ped["direccion"], "condiciones": list(condiciones or [])}
+        return {"resumen": texto, "total_cliente_cop": cobro.total_cliente_cop,
+                "siguiente_paso": "Muestra el resumen con [RESUMEN] y pregunta '¿Confirma su pedido?'. No generes el "
+                                  "recibo hasta que el cliente confirme en su próximo mensaje."}
+
+    # ------------------------------------------------------------ acciones [REQUIERE_CONFIRMACION]
+    def generar_cotizacion() -> dict:
+        """[REQUIERE_CONFIRMACION] Genera el RECIBO DE COMPRA del resumen que el cliente acaba de confirmar (no necesita
+        datos: usa los del último resumen_pedido). Si no hay resumen confirmado, primero llama resumen_pedido.
+        Devuelve `recibo`: el texto oficial, que el sistema pone en tu respuesta donde escribas [RECIBO]."""
+        _exigir_mayor_de_edad()
+        pend = sesion.resumen_pendiente
+        if not pend:
+            raise ValueError("No hay un resumen del pedido para confirmar. Cuando tengas todos los datos, llama "
+                             "resumen_pedido, muéstralo con [RESUMEN] y pregunta '¿Confirma su pedido?'.")
+        if pend["turno"] >= sesion.turno:
+            raise ValueError("El cliente todavía no ha visto el resumen. Muéstralo con [RESUMEN], pregunta '¿Confirma su "
+                             "pedido?' y termina el turno.")
+        _exigir_confirmacion("generar el recibo de compra")
+        ped = _armar_pedido(pend["datos"])
+        cobro = ped["cobro"]
+        condiciones_prod = {almacen.catalogo.obtener(i.producto_id).condiciones for i in ped["items"]
                             if almacen.catalogo.obtener(i.producto_id).condiciones}
         cot_id = nuevo_id("COT")
         numero = "FAC-" + cot_id.split("-", 1)[1].upper()
         ahora = datetime.now()
         recargos = [r for r in cobro.recargos if r["lo_paga"] == "cliente"]
-        recibo = armar_recibo(numero, titular_ok, telefono_ok, ahora, cobro.lineas, cobro.domicilio_paga_cliente_cop,
-                              recargos, cobro.total_cliente_cop, direccion, nota_ok, metodo_ok,
-                              distribuidor=sesion.distribuidor_id)
+        recibo = armar_recibo(numero, ped["titular"], ped["telefono"], ahora, cobro.lineas, cobro.domicilio_paga_cliente_cop,
+                              recargos, cobro.total_cliente_cop, ped["direccion"], ped["nota"], ped["metodo"],
+                              distribuidor=sesion.distribuidor_id, sin_factura=ped["sin_factura"])
+        documento = (armar_documento_entrega(numero, ped["titular"], ped["telefono"], cobro.lineas, ped["direccion"],
+                                             ped["nota"], ped["metodo"]) if ped["sin_factura"] else "")
+        estado_pago = "pendiente_contraentrega" if ped["metodo"] == "efectivo" else "pendiente_pago"
         cot = Cotizacion(
-            cotizacion_id=cot_id, cliente_id=cliente_id, items=items,
+            cotizacion_id=cot_id, cliente_id=cliente_id, items=ped["items"],
             subtotal_cop=cobro.subtotal_cop, domicilio_cop=cobro.domicilio_paga_cliente_cop,
             recargos_cop=cobro.recargos_cliente_cop,
             total_cop=cobro.total_cliente_cop, condiciones=" ".join(sorted(condiciones_prod)),
             vigencia=(ahora + timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M"),
-            numero_recibo=numero, titular=titular_ok, telefono_contacto=telefono_ok, direccion_entrega=direccion,
-            metodo_pago=metodo_ok, nota=nota_ok, fecha_compra=ahora.strftime("%Y-%m-%dT%H:%M"), recibo=recibo,
-            distribuidor_id=sesion.distribuidor_id)
+            numero_recibo=numero, titular=ped["titular"], telefono_contacto=ped["telefono"],
+            direccion_entrega=ped["direccion"], metodo_pago=ped["metodo"], nota=ped["nota"],
+            fecha_compra=ahora.strftime("%Y-%m-%dT%H:%M"), recibo=recibo, distribuidor_id=sesion.distribuidor_id,
+            sin_factura=ped["sin_factura"], cliente_tercero=ped["cliente_tercero"], documento_entrega=documento,
+            estado_pago=estado_pago,
+            valor_contraentrega_cop=cobro.total_cliente_cop if ped["metodo"] == "efectivo" else 0)
         almacen.cotizaciones[cot.cotizacion_id] = cot
+        sesion.resumen_pendiente = {}
+        sesion.ultima_cotizacion_id = cot.cotizacion_id
+        # Decisión del PO (2026-11-29): el código registra el pedido confirmado con el pago pendiente. Pasa a "venta"
+        # cuando se confirme el pago (liquidación de la contraentrega o pasarela), con la integración.
+        almacen.resultados.append(Resultado(
+            cliente_id=cliente_id, resultado="pedido_confirmado", cotizacion_id=cot.cotizacion_id,
+            estado_pago=estado_pago, alternativas_ofrecidas=sesion.alternativas_ofrecidas))
         # La comisión interna se guarda aparte, con su desglose. No viaja en la respuesta.
         traza = {"cotizacion_id": cot.cotizacion_id, "cliente_id": cliente_id, **cobro.traza_interna()}
         if sesion.distribuidor_id:
@@ -321,23 +411,63 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
                                      "comision_pct": dist.comision_pct if dist else None,
                                      "estado": "por_definir" if not dist or dist.comision_pct is None else "definida"}
         almacen.comisiones.append(traza)
-        return cot.model_dump()
+        vista = cot.model_dump(exclude={"documento_entrega", "valor_contraentrega_cop"})
+        nota = ("El pedido quedó confirmado con el pago pendiente: no digas que ya está pagado. "
+                + ("El paquete va sin precios. " if ped["sin_factura"] else ""))
+        if ped["metodo"] == "transferencia":
+            # v0.2.1: el código pega los datos de las cuentas debajo del recibo (config/cuentas_pago.json).
+            vista["instrucciones_pago"] = instrucciones_transferencia(cobro.total_cliente_cop)
+            nota += ("El sistema pone los datos de las cuentas y la solicitud del comprobante debajo del recibo: no "
+                     "escribas números de cuenta ni ofrezcas un enlace de pago.")
+        elif ped["metodo"] == "tarjeta":
+            nota += "Pregúntale si quiere que le genere el enlace de pago."
+        else:
+            nota += "Recuérdale que paga en efectivo cuando el mensajero le entregue el paquete."
+        vista["nota_para_mor"] = nota
+        return vista
 
     def generar_enlace_pago(cotizacion_id: str, medio_pago: Optional[str] = None) -> dict:
         """[REQUIERE_CONFIRMACION] Genera un enlace de pago seguro para un recibo ya creado cuyo método de pago es
-        transferencia o tarjeta. Con efectivo no hay enlace: el cliente paga al recibir.
+        TARJETA. Con transferencia no hay enlace (el cliente ya tiene las cuentas debajo del recibo) y con efectivo
+        tampoco (paga al recibir).
         SIMULADO en esta versión: conectar a la pasarela de pagos real."""
+        _exigir_mayor_de_edad()
         _exigir_confirmacion("generar el enlace de pago")
         if cotizacion_id not in almacen.cotizaciones:
             raise ValueError("No encuentro ese recibo. Genera primero el recibo de compra.")
         metodo = almacen.cotizaciones[cotizacion_id].metodo_pago or normalizar_metodo(medio_pago)
         if metodo == "efectivo":
             raise ValueError("El cliente eligió pagar en efectivo al recibir: no hay enlace de pago. Recuérdaselo.")
+        if metodo == "transferencia":
+            raise ValueError("Con transferencia no hay enlace de pago: el cliente ya tiene los datos de las cuentas debajo "
+                             "del recibo. Pídele que comparta por aquí el pantallazo del comprobante.")
         enlace = {"url_pago": f"https://pagos.sedaypecado.example/{nuevo_id('PAGO')}",
                   "fecha_expiracion": (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M"),
                   "medio_pago": metodo}
         almacen.enlaces_pago[cotizacion_id] = enlace
         return enlace
+
+    def registrar_comprobante() -> dict:
+        """Úsala cuando el cliente diga que ya hizo la transferencia o comparta el comprobante (pantallazo) del pago
+        del último recibo. NO confirma el pago: lo deja pendiente de verificación por la tienda."""
+        _exigir_mayor_de_edad()
+        cot = almacen.cotizaciones.get(sesion.ultima_cotizacion_id)
+        if not cot:
+            raise ValueError("No hay un recibo en esta conversación. Primero se arma el pedido y se genera el recibo.")
+        if cot.metodo_pago != "transferencia":
+            raise ValueError("El comprobante solo aplica a pagos por transferencia; este recibo es "
+                             + ("contraentrega en efectivo." if cot.metodo_pago == "efectivo" else "con tarjeta."))
+        if cot.estado_pago != "comprobante_por_verificar":
+            cot.estado_pago = "comprobante_por_verificar"
+            almacen.notificaciones.append({
+                "tipo": "comprobante_transferencia", "cotizacion_id": cot.cotizacion_id,
+                "numero_recibo": cot.numero_recibo, "total_cop": cot.total_cop, "cliente_id": cliente_id,
+                "distribuidor_id": sesion.distribuidor_id, "fecha": _ahora(), "estado": "pendiente_envio",
+                "mensaje": f"El cliente compartió el comprobante de la transferencia del recibo {cot.numero_recibo}. "
+                           "Verifique el pago para despachar."})
+        return {"estado_pago": "comprobante_por_verificar",
+                "nota_para_mor": "Agradécele el comprobante y dile que la tienda verifica el pago para despachar su "
+                                 "pedido. No digas que el pago ya llegó, que quedó aprobado ni cuándo se despacha."}
 
     def agendar_cita(
         tipo: Literal["asesoria", "demo", "cierre", "postventa"],
@@ -383,18 +513,23 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
         return f"Conversación transferida a un asesor ({esc.escalamiento_id})."
 
     def registrar_resultado(
-        resultado: Literal["venta", "cita", "seguimiento", "rechazo", "sin_ajuste"],
+        resultado: Literal["cita", "seguimiento", "rechazo", "sin_ajuste", "no_apto"],
         alternativas_ofrecidas: int = 0, motivo_rechazo: Optional[str] = None,
         fecha_seguimiento: Optional[str] = None,
     ) -> str:
         """Registra el cierre de la conversación para analítica y seguimiento. Úsala solo al despedirte,
-        una vez por resultado."""
+        una vez por resultado. "no_apto": el cliente es menor de edad. Los pedidos con recibo los registra el
+        sistema solo (no uses esta herramienta para eso)."""
+        if resultado == "venta":
+            return "El pedido ya lo registra el sistema al generar el recibo; la venta se confirma con el pago."
+        if resultado == "no_apto":
+            marcar_menor(almacen, sesion)
         if any(r.cliente_id == cliente_id and r.resultado == resultado for r in almacen.resultados):
             return "Ese resultado ya estaba registrado."
         almacen.resultados.append(Resultado(
             cliente_id=cliente_id, resultado=resultado, motivo_rechazo=motivo_rechazo,
             alternativas_ofrecidas=sesion.alternativas_ofrecidas, fecha_seguimiento=fecha_seguimiento))
-        if resultado in ("rechazo", "sin_ajuste"):
+        if resultado in ("rechazo", "sin_ajuste", "no_apto"):
             sesion.despedida = True
         return "Resultado registrado."
 
@@ -408,6 +543,6 @@ def crear_herramientas(almacen: Almacen, cliente_id: str, canal: str = "whatsapp
 
     return [
         consultar_catalogo, consultar_tienda, identificar_distribuidor, calcular_domicilio, calcular_total, registrar_consentimiento,
-        gestionar_lead, generar_cotizacion, generar_enlace_pago, agendar_cita,
+        gestionar_lead, resumen_pedido, generar_cotizacion, generar_enlace_pago, registrar_comprobante, agendar_cita,
         enviar_propuesta, escalar_a_asesor, registrar_resultado, programar_seguimiento,
     ]

@@ -21,19 +21,25 @@ from dspy.utils.exceptions import AdapterParseError
 from .config import SETTINGS
 from .data import Almacen
 from .models import EstadoInterno
-from .prompts import FALLBACK_SEGURO, detectar_violaciones
-from .recibo import integrar_recibo
+from .prompts import FALLBACK_SEGURO, SALUDO_OFICIAL, detectar_violaciones, poner_saludo
+from .recibo import integrar_pago, integrar_recibo, integrar_resumen
+from .seguridad import detecta_menor, marcar_menor
 from .signatures import ClasificarEstado, DetectarConfirmacion, MorVentas, ReescribirSegura
 from .tools import crear_herramientas, proteger_herramientas
 from .verificacion import (
-    acciones_no_respaldadas, cobertura_no_verificada, contradicciones_envio, es_critico, montos_no_respaldados,
-    medios_de_pago_no_respaldados, pasos_de, promesas_de_tiempo, revela_comisiones,
+    acciones_no_respaldadas, cobertura_no_verificada, contradicciones_envio, da_datos_personales, datos_bancarios,
+    es_critico, falta_autorizacion, formato_pesos, habla_en_masculino, montos_no_respaldados,
+    medios_de_pago_no_respaldados, mor_en_pregunta_operativa, nombres_alterados, pasos_de, precio_omitido,
+    promesa_de_revision, promesas_de_tiempo, revela_comisiones, tuteo,
 )
+import re
+
+from .texto import normalizar
 
 
 log = logging.getLogger(__name__)
 
-MENSAJE_TECNICO = "Tuve un inconveniente técnico y no pude procesar tu mensaje. ¿Me lo puedes enviar de nuevo?"
+MENSAJE_TECNICO = "Tuve un inconveniente técnico y no pude procesar su mensaje. ¿Me lo puede enviar de nuevo?"
 REINTENTOS = 2
 # Errores del proveedor que pueden pasar solos; los de saldo, clave o configuración NO se esconden: deben verse.
 ERRORES_TRANSITORIOS = (AdapterParseError, LMTimeoutError, LMServerError, LMRateLimitError, LMTransportError)
@@ -73,6 +79,8 @@ class MorAgent(dspy.Module):
         self.canal = canal
         self.sesion = self.almacen.sesion(cliente_id, canal)
         self.turnos: list[tuple[str, str]] = []  # (mensaje del cliente, respuesta final de Mor)
+        self._mensaje_actual = ""                # v0.2.1: lo usa la verificación (autorización de datos)
+        self._productos_turno: list[tuple[str, int]] = []  # (nombre, precio) consultados en este turno
 
         self.react = ReActRobusto(
             MorVentas, tools=proteger_herramientas(crear_herramientas(self.almacen, cliente_id, canal)),
@@ -97,6 +105,29 @@ class MorAgent(dspy.Module):
         partes = [f"Hoy es {date.today().isoformat()}.", f"Canal: {self.canal}."]
         if self.sesion.consentimiento:
             partes.append("El cliente ya autorizó el tratamiento de sus datos.")
+        elif da_datos_personales(self._mensaje_actual):
+            partes.append("El cliente acaba de dar su nombre o su teléfono. Si en su mensaje no autorizó usar sus datos, "
+                          "en esta respuesta pídele la autorización (Ley 1581) antes de seguir con la compra.")
+        if self._ya_dijo_mor():
+            partes.append("Ya usaste el trato 'mor' en esta conversación: evita repetirlo, salvo en la despedida.")
+        if not self.turnos:
+            partes.append(f"Es el primer mensaje: empieza tu respuesta exactamente con el saludo oficial: \"{SALUDO_OFICIAL}\"")
+        if self.sesion.distribuidor_id:
+            partes.append(f"Hablas con un distribuidor identificado ({self.sesion.distribuidor_id}): llámalo por su nombre. "
+                          "Si el pedido es para un cliente suyo, usa cliente_tercero en resumen_pedido.")
+        if self.sesion.menor_de_edad:
+            partes.append("ALERTA: el cliente indicó que es menor de edad. No le vendas, no des precios ni cotices: "
+                          "despídete con amabilidad y usa registrar_resultado con 'no_apto'."
+                          + (" Como la conversación venía identificada como distribuidor, dile que por seguridad la compra "
+                             "quedó cerrada." if self.sesion.distribuidor_id else ""))
+        ped = self.sesion.pedido_en_curso
+        if ped and not self.sesion.menor_de_edad:
+            prods = "; ".join(f"{x['cantidad']} x {x['producto_id']} ({x['nombre']})" for x in ped["productos"])
+            entrega = f" Entrega: {ped['sector_cliente']}." if ped.get("sector_cliente") else ""
+            partes.append(f"PEDIDO EN CURSO (último total calculado): {prods}.{entrega} Usa estos códigos.")
+        if self.sesion.resumen_pendiente:
+            partes.append("Ya mostraste el resumen del pedido: si el cliente confirma, llama generar_cotizacion sin datos; "
+                          "si cambia algo, vuelve a llamar resumen_pedido.")
         if self.sesion.solicita_humano and not self.sesion.escalamiento_id:
             partes.append("AVISO: el cliente pidió hablar con una persona o presentó una queja. "
                           "Usa escalar_a_asesor ahora y avísale que ya lo conectaste; no le preguntes antes.")
@@ -106,10 +137,27 @@ class MorAgent(dspy.Module):
                 "despídete con gratitud y usa registrar_resultado.")
         return " ".join(partes)
 
+    def _ya_dijo_mor(self) -> bool:
+        saludo = normalizar(SALUDO_OFICIAL)
+        return any(re.search(r"\bmor\b", normalizar(r).replace(saludo, " ")) for _, r in self.turnos)
+
+    @staticmethod
+    def _productos_con_precio(pasos: list[dict]) -> list[tuple[str, int]]:
+        out = []
+        for p in pasos:
+            if p["nombre"] != "consultar_catalogo" or not p["ok"] or not isinstance(p["observacion"], list):
+                continue
+            for i in p["observacion"]:
+                if isinstance(i, dict):
+                    for x in [i, *(i.get("otros_en_presupuesto") or [])]:
+                        if x.get("nombre") and x.get("precio_cop"):
+                            out.append((x["nombre"], x["precio_cop"]))
+        return out
+
     def _transcripcion(self, ultimos: int = 8) -> str:
         if not self.turnos:
             return "(conversación nueva)"
-        return "\n".join(f"Cliente: {c}\nMor: {l}" for c, l in self.turnos[-ultimos:])
+        return "\n".join(f"Cliente: {c.strip()}\nMor: {l.strip()}" for c, l in self.turnos[-ultimos:])
 
     def _leer_intencion(self, mensaje: str) -> tuple[bool, bool]:
         """(confirma, solicita_humano). En el primer turno no hay nada que confirmar."""
@@ -132,6 +180,22 @@ class MorAgent(dspy.Module):
         return recibo
 
     @staticmethod
+    def _instrucciones_del_turno(pasos: list[dict]) -> str:
+        texto = ""
+        for p in pasos:
+            if p["nombre"] == "generar_cotizacion" and p["ok"] and isinstance(p["observacion"], dict):
+                texto = p["observacion"].get("instrucciones_pago") or texto
+        return texto
+
+    @staticmethod
+    def _resumen_del_turno(pasos: list[dict]) -> str:
+        resumen = ""
+        for p in pasos:
+            if p["nombre"] == "resumen_pedido" and p["ok"] and isinstance(p["observacion"], dict):
+                resumen = p["observacion"].get("resumen") or resumen
+        return resumen
+
+    @staticmethod
     def _productos_vistos(pasos: list[dict]) -> list[str]:
         ids: list[str] = []
         for p in pasos:
@@ -149,7 +213,16 @@ class MorAgent(dspy.Module):
                 + promesas_de_tiempo(texto)
                 + cobertura_no_verificada(texto, s.acciones_ejecutadas)
                 + contradicciones_envio(previas + [texto])
-                + revela_comisiones(texto))
+                + revela_comisiones(texto)
+                + nombres_alterados(texto, [p.nombre for p in self.almacen.catalogo.productos()])
+                # v0.2.1
+                + ([] if s.menor_de_edad else tuteo(texto, SALUDO_OFICIAL))
+                + habla_en_masculino(texto)
+                + promesa_de_revision(texto)
+                + datos_bancarios(texto)
+                + mor_en_pregunta_operativa(texto)
+                + precio_omitido(texto, self._productos_turno)
+                + ([] if s.menor_de_edad else falta_autorizacion(texto, self._mensaje_actual, s.consentimiento)))
 
     def _revisar(self, respuesta: str) -> tuple[str, list[str], list[str], bool]:
         """Devuelve (respuesta final, problemas crudos, problemas tras reescribir, usó mensaje seguro)."""
@@ -168,6 +241,11 @@ class MorAgent(dspy.Module):
     # ------------------------------------------------------------------ turno
     def forward(self, mensaje_cliente: str) -> dspy.Prediction:
         s = self.sesion
+        s.turno += 1
+        primer_turno = not self.turnos
+        self._mensaje_actual, self._productos_turno = mensaje_cliente, []
+        if detecta_menor(mensaje_cliente):
+            marcar_menor(self.almacen, s)   # bloqueo en código: ninguna herramienta de compra funciona desde aquí
         s.confirmacion_vigente, pide_persona = self._leer_intencion(mensaje_cliente)
         s.solicita_humano = s.solicita_humano or pide_persona  # si ya la pidió, sigue valiendo hasta escalar
         lectura = {"confirma": s.confirmacion_vigente, "solicita_humano": s.solicita_humano}
@@ -178,6 +256,7 @@ class MorAgent(dspy.Module):
         except ERRORES_TRANSITORIOS as e:
             return self._turno_con_error(mensaje_cliente, e)
         pasos = pasos_de(pred.trajectory)
+        self._productos_turno = self._productos_con_precio(pasos)
 
         # Lo que se ejecutó con éxito respalda lo que Mor puede afirmar y las cifras que puede dar.
         s.fuentes.append(mensaje_cliente)
@@ -188,10 +267,19 @@ class MorAgent(dspy.Module):
                 s.fuentes.append(str(p["observacion"]))
 
         respuesta, crudos, finales, fallback = self._revisar(pred.respuesta)
+        respuesta = formato_pesos(respuesta)  # v0.2.1: un solo formato, "$28.332"
         # El recibo lo arma el código: el cliente siempre ve el formato oficial, escriba lo que escriba el modelo.
         recibo = self._recibo_del_turno(pasos)
         if recibo:
             respuesta = integrar_recibo(respuesta, recibo, mensaje_seguro=fallback)
+            # v0.2.1: con transferencia, las cuentas (config/cuentas_pago.json) van debajo del recibo.
+            respuesta = integrar_pago(respuesta, recibo, self._instrucciones_del_turno(pasos))
+        # El resumen del pedido también lo pone el código (v0.2): el cliente confirma exactamente lo que se despacha.
+        resumen = self._resumen_del_turno(pasos)
+        if resumen and not recibo and not fallback:
+            respuesta = integrar_resumen(respuesta, resumen)
+        if primer_turno and not fallback:
+            respuesta = poner_saludo(respuesta)
 
         vistos = self._productos_vistos(pasos)
         try:
@@ -217,12 +305,20 @@ class MorAgent(dspy.Module):
         s.productos_ofrecidos |= nuevos
         s.alternativas_ofrecidas = len(s.productos_ofrecidos - s.principales)
 
+        etapa, intencion, objecion = estado.etapa, estado.intencion_cliente, estado.tipo_objecion
+        if s.menor_de_edad:  # decisión del PO: se registra como no apto, nunca como interés
+            etapa, intencion, objecion = "despedida", "no_apto", "ninguna"
         interno = EstadoInterno(
-            etapa=estado.etapa, intencion_cliente=estado.intencion_cliente,
-            tipo_objecion=estado.tipo_objecion, alternativas_ofrecidas=s.alternativas_ofrecidas,
+            etapa=etapa, intencion_cliente=intencion,
+            tipo_objecion=objecion, alternativas_ofrecidas=s.alternativas_ofrecidas,
             productos_mencionados=estado.productos_mencionados, siguiente_accion=estado.siguiente_accion)
 
-        self.turnos.append((mensaje_cliente, respuesta))
+        if s.menor_de_edad and not any(r.cliente_id == s.cliente_id and r.resultado == "no_apto"
+                                       for r in self.almacen.resultados):
+            from .models import Resultado
+            self.almacen.resultados.append(Resultado(cliente_id=s.cliente_id, resultado="no_apto",
+                                                     alternativas_ofrecidas=s.alternativas_ofrecidas))
+        self.turnos.append((mensaje_cliente.strip(), respuesta.strip()))
         return dspy.Prediction(
             respuesta=respuesta, respuesta_original=pred.respuesta, estado_interno=interno,
             trajectory=pred.trajectory, pasos=pasos, problemas_crudos=crudos,
@@ -231,7 +327,7 @@ class MorAgent(dspy.Module):
     def _turno_con_error(self, mensaje_cliente: str, error: Exception) -> dspy.Prediction:
         """Un fallo del modelo no debe terminar la conversación: se responde con un aviso y se deja constancia."""
         log.error("El modelo falló en este turno: %s", type(error).__name__)
-        self.turnos.append((mensaje_cliente, MENSAJE_TECNICO))
+        self.turnos.append((mensaje_cliente.strip(), MENSAJE_TECNICO))
         interno = EstadoInterno(
             etapa="descubrir", intencion_cliente="exploracion", tipo_objecion="ninguna",
             alternativas_ofrecidas=self.sesion.alternativas_ofrecidas, productos_mencionados=[],

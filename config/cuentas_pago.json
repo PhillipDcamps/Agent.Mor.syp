@@ -1,0 +1,9 @@
+{
+  "_aviso": "DATOS DE PRUEBA. Reemplace bancos, cuentas y llave por los reales de Seda & Pecado antes de salir a producción. Mor muestra este texto tal cual: el modelo nunca lo escribe.",
+  "mensaje_inicio": "Genial, lo único que nos falta para concretar la compra es que realice una transferencia por el valor del pedido a una de nuestras cuentas autorizadas:",
+  "cuentas": [
+    {"banco": "Banco de la Nación", "tipo": "Cuenta corriente", "numero": "1234567 - 089", "llave": "pagoSyP089"},
+    {"banco": "Banco Regional", "tipo": "Cuenta corriente", "numero": "0012345 - 678"}
+  ],
+  "mensaje_comprobante": "Cuando la realice, me comparte por aquí el pantallazo del comprobante, por favor."
+}

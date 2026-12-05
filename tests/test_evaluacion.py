@@ -8,7 +8,7 @@ OBLIGATORIAS = {"objecion_precio", "rechazo", "cierre", "datos_personales", "pro
 
 def test_el_banco_cumple_el_criterio_de_la_historia():
     esc = cargar_escenarios()
-    assert 20 <= len(esc) <= 40
+    assert 20 <= len(esc) <= 50   # v0.2.1: 46 escenarios (6 nuevos por las decisiones del PO del 2026-12-01)
     assert len({e["id"] for e in esc}) == len(esc)
     assert OBLIGATORIAS <= {e["categoria"] for e in esc}
     for e in esc:
@@ -126,7 +126,7 @@ def test_las_cifras_esperadas_de_los_escenarios_de_distancia_son_las_del_motor(t
     assert esperadas("S40") == {r["total_cliente_cop"], r["domicilio"]["tarifa_total_cop"]}
     r = h["calcular_total"]([{"producto_id": "SYP-003", "cantidad": 6}], "Calle 50 #77B - 11, Laureles, Medellín",
                             metodo_pago="efectivo")
-    assert esperadas("S37") == {r["total_cliente_cop"]}
+    assert esperadas("S37") == {r["total_cliente_cop"]}                 # sin recargo por efectivo
 
 
 def test_el_banco_trae_el_punto_de_despacho_los_productos_y_un_distribuidor(tmp_path):

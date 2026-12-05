@@ -595,8 +595,7 @@ def tablas_semilla() -> dict[str, list[dict]]:
              "lo_paga": "cliente", "pago_domiciliario_cop": 2_000},
             {"recargo_id": "REC-ESPERA", "nombre": "Espera en tienda de más de 10 minutos", "condicion": "espera_en_tienda",
              "valor_cop": 1_500, "lo_paga": "tienda", "pago_domiciliario_cop": 1_500},
-            {"recargo_id": "REC-EFECTIVO", "nombre": "Recaudo en efectivo de más de $150.000", "condicion": "recaudo_efectivo",
-             "valor_cop": 2_000, "lo_paga": "cliente", "pago_domiciliario_cop": 1_000, "umbral_cop": 150_000},
+            # Sin recargo por recaudo en efectivo: decisión del PO (2026-11-29), pagar contraentrega no cuesta más.
             {"recargo_id": "REC-PARADA", "nombre": "Segunda parada en la misma ruta", "condicion": "segunda_parada",
              "valor_cop": 3_500, "lo_paga": "cliente", "pago_domiciliario_cop": 2_500},
         ],

@@ -25,7 +25,7 @@ def test_la_semilla_de_seda_y_pecado_es_valida_y_sin_comisiones():
     assert [(z.zona, z.tarifa_total_cop) for z in repo.zonas_en()] == [("A", 7_900), ("B", 10_500), ("C", 13_900), ("D", 13_900)]
     assert repo.aporte("seda_pecado", "C") == 4_500                        # PROVISIONAL, por definir
     assert repo.regla_comision("seda_pecado") is None                      # comisiones por definir
-    assert {r.condicion for r in repo.recargos} == set(R.CONDICIONES_RECARGO)
+    assert {r.condicion for r in repo.recargos} == set(R.CONDICIONES_RECARGO) - {"recaudo_efectivo"}   # PO, 2026-11-29
 
 
 def test_la_semilla_ya_no_trae_tiendas_de_nexa():
@@ -235,7 +235,7 @@ def test_recargos_condicion_valida_valor_y_quien_paga():
 
 def test_el_recargo_de_efectivo_exige_umbral_y_no_se_repite_la_condicion():
     t = tablas()
-    t["recargos"][4]["umbral_cop"] = None
+    next(r for r in t["recargos"] if r["condicion"] == "recaudo_efectivo")["umbral_cop"] = None
     assert any("umbral_cop" in e for e in errores(t))
     t = tablas()
     t["recargos"].append(dict(t["recargos"][0], recargo_id="OTRO", _fila=9))

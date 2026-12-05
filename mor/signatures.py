@@ -48,7 +48,7 @@ class ClasificarEstado(dspy.Signature):
     productos_consultados: list[str] = dspy.InputField(desc="Ids de productos que Mor consultó en este turno")
     alternativas_previas: int = dspy.InputField(desc="Alternativas ofrecidas antes de este turno")
     etapa: Literal["conectar", "descubrir", "proponer", "objecion", "cierre", "postventa", "despedida"] = dspy.OutputField()
-    intencion_cliente: Literal["exploracion", "interes", "objecion", "listo_para_comprar", "rechazo_definitivo"] = dspy.OutputField()
+    intencion_cliente: Literal["exploracion", "interes", "objecion", "listo_para_comprar", "rechazo_definitivo", "no_apto"] = dspy.OutputField()
     tipo_objecion: Literal["precio", "tiempo", "confianza", "necesidad", "competencia", "autoridad", "ninguna"] = dspy.OutputField()
     alternativas_ofrecidas: int = dspy.OutputField(desc="Total acumulado, contando las de este turno")
     productos_mencionados: list[str] = dspy.OutputField(desc="Ids de producto mencionados, por ejemplo SYP-001")
@@ -65,6 +65,13 @@ class ReescribirSegura(dspy.Signature):
     existen. Di "manejamos", "tenemos" o "por ahora no manejo ese producto".
     Si el problema es un comentario sobre la apariencia del cliente ("qué linda"), quítalo y deja un trato cordial y
     respetuoso; puedes llamarlo "mor".
+    Si el problema es un nombre de producto alterado, escribe el nombre exacto que indica el problema, sin plurales.
+    Habla de "usted" (el usted paisa de Medellín) y, cuando hables de ti, en femenino ("quedo atenta", "le soy sincera").
+    Si el problema es una promesa no autorizada, quita la oferta de abrir o revisar el producto antes de pagar: el cliente
+    paga cuando el mensajero le entrega el paquete. Si son datos bancarios, quítalos: el sistema los pone aparte.
+    Si falta el precio, agrégalo con el valor exacto que indica el problema o el mensaje; si falta pedir autorización,
+    agrega la pregunta "¿Me autoriza a usar sus datos solo para este pedido?".
+    Si el trato "mor" está en una pregunta de trámite, quítalo de esa pregunta.
     Mantén el tono cercano y un máximo de 4 frases."""
 
     mensaje: str = dspy.InputField()

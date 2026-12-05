@@ -6,3 +6,7 @@ pydantic==2.13.5
 openpyxl==3.1.5
 python-dotenv==1.2.3
 pytest==9.1.1
+# API web para n8n (api.py) · probadas el 2026-12-05
+fastapi==0.165.2
+uvicorn==0.55.0
+httpx==0.29.0

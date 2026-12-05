@@ -111,7 +111,7 @@ interno; con las versiones 3.1 a 3.3 falta `dspy.clients.errors`.
 
 ## Uso
 ```powershell
-python -m pytest -q                       # 349 pruebas, sin costo, no llaman al modelo
+python -m pytest -q                       # 360 pruebas, sin costo, no llaman al modelo
 python main.py --demo --debug             # chat de consola con los 3 productos, mapa simulado y el distribuidor DIS-001
 python -m evaluacion.ejecutar             # banco de 40 conversaciones con el modelo de .env
 python -m evaluacion.ejecutar --categoria distribuidor
@@ -131,6 +131,20 @@ Se reescribió para Seda & Pecado:
 Las pruebas de `tests/` usan un catálogo **de prueba** (`tests/catalogo_pruebas.json`, productos `PRB-`) y reglas de
 comisión **de prueba** (`tests/reglas_prueba.py`) para seguir probando todo el motor (alternativas, aporte por rampa,
 los cinco tipos de comisión, varias tiendas en un pedido). No son datos reales y no los ve Mor.
+
+## API web para n8n (`api.py`)
+n8n le entrega cada mensaje a Mor por HTTP y recibe la respuesta.
+```powershell
+$env:MOR_API_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+$env:MOR_DEMO = "1"
+uvicorn api:crear_app --factory --port 8000     # http://127.0.0.1:8000/docs para probarla
+```
+- `GET /salud` (sin token) · `POST /mensaje` `{"cliente_id", "texto", "canal"}` · `DELETE /sesion/{cliente_id}`.
+- Todas, menos `/salud`, piden el encabezado `Authorization: Bearer <MOR_API_TOKEN>`.
+- La respuesta trae `respuesta` (el texto para el cliente), `escalar_a_humano` (n8n debe avisar a un asesor), la etapa
+  de la venta y `error_modelo`. Las comisiones nunca salen por la API.
+- En Railway, `railway.json` fija el comando de arranque y la revisión de salud; `.python-version` fija Python 3.12.
+- **Límite:** las conversaciones viven en memoria; un reinicio o despliegue las borra. Pasan a Postgres en el paso siguiente.
 
 ## Pendientes por definir con Seda & Pecado
 1. Tarifas de envío y aporte de la tienda al domicilio (hoy son provisionales).
